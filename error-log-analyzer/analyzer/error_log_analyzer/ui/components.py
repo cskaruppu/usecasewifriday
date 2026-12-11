@@ -366,9 +366,9 @@ div[data-testid="stToast"] {border-radius: var(--r-md); box-shadow: var(--shadow
 [data-testid="stSidebar"] [data-testid="stExpander"] button[kind="secondary"] {background: var(--shell); color: var(--shell-ink); border-color: var(--shell-line);}
 [data-testid="stSidebar"] [data-testid="stExpander"] button[kind="secondary"]:hover {border-color: var(--shell-accent); color: #ffffff;}
 .brand {display: flex; gap: 10px; align-items: center; padding: 20px 2px 14px 4px;}
-.brand > div {white-space: nowrap;}
+.brand > div {white-space: normal; min-width: 0;}
 .brand img {width: 32px; height: 32px; flex: none;}
-.brand .b1 {font-size: 10.5px; font-weight: 600; color: var(--shell-ink-2); letter-spacing: .02em; line-height: 1.2;}
+.brand .b1 {font-size: 10.5px; font-weight: 600; color: var(--shell-ink-2); letter-spacing: .02em; line-height: 1.3; margin-top: 2px;}
 .brand .b2 {font-size: 15px; font-weight: 650; color: #fff; letter-spacing: -0.01em; line-height: 1.25;}
 .navgroup {font-size: 10.5px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: #7f879a;
   padding: 14px 10px 4px 10px;}

@@ -174,8 +174,8 @@ def _persona_switched() -> None:
     st.session_state.pop("cluster", None)
 
 with st.sidebar:
-    st.html(f'<div class="brand"><img src="{BRAND_ICON}" alt=""><div><div class="b1">AI Error Log Analyzer &amp; Resolution Guide</div>'
-            f'<div class="b2">RootSight</div></div></div>')
+    st.html(f'<div class="brand"><img src="{BRAND_ICON}" alt=""><div><div class="b2">RootSight</div>'
+            f'<div class="b1">AI Error Log Analyzer &amp; Resolution Guide</div></div></div>')
     for group, pages in GROUPS.items():
         st.html(f'<div class="navgroup">{esc(group)}</div>')
         for p in pages:

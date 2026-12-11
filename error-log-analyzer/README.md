@@ -4,7 +4,7 @@ A read-only AI copilot for application and IT operations teams. It turns raw err
 
 **The platform is built and runs on a Windows laptop**: [analyzer/](analyzer/) holds the code, and [Running it on Windows](docs/local-windows-setup.md) gives the setup steps and the sample-data and real-time demos.
 
-![Live triage board](docs/images/screenshots/01-triage.png)
+![Incident workspace: one incident with its severity, confidence, impact and cited guide](docs/images/screenshots/03-incident-workspace.png)
 
 ## What it does
 
@@ -20,15 +20,45 @@ A read-only AI copilot for application and IT operations teams. It turns raw err
 | Learning | A category correction is learned at once and applied to similar templates; accepted guides become KB drafts |
 | MCP server | Claude Desktop, VS Code or Copilot can use the analyzer as a tool, under the same roles and audit log |
 
-| Screen | Screenshot |
-| --- | --- |
-| Resolution guide | [02-guide.png](docs/images/screenshots/02-guide.png) |
-| Release guard | [03-release-guard.png](docs/images/screenshots/03-release-guard.png) |
-| Ask the logs | [04-ask.png](docs/images/screenshots/04-ask.png) |
-| Upload and analyze | [05-upload.png](docs/images/screenshots/05-upload.png) |
-| Insights | [06-insights.png](docs/images/screenshots/06-insights.png) |
-| Knowledge | [07-knowledge.png](docs/images/screenshots/07-knowledge.png) |
-| Sources and audit | [08-sources.png](docs/images/screenshots/08-sources.png) |
+## How it looks
+
+Screens from the sample-data demo (`python -m error_log_analyzer sample`), signed in as `admin`. All data is synthetic. Click a screen to open it full size.
+
+<table>
+<tr><td width="50%" valign="top"><a href="docs/images/screenshots/00-sign-in.png"><img src="docs/images/screenshots/00-sign-in.png" alt="Sign in"></a><br><b>Sign in</b>. Five roles and demo sign-ins. Sessions are read-only and audited.</td><td width="50%" valign="top"><a href="docs/images/screenshots/01-operations-overview.png"><img src="docs/images/screenshots/01-operations-overview.png" alt="Operations overview"></a><br><b>Operations overview</b>. Error heatmap by client, application, environment or cloud; new vs known errors; SLA risk.</td></tr>
+<tr><td width="50%" valign="top"><a href="docs/images/screenshots/02-live-triage.png"><img src="docs/images/screenshots/02-live-triage.png" alt="Live triage"></a><br><b>Live triage</b>. Error templates ranked by severity, frequency, novelty and business criticality, with deploy markers.</td><td width="50%" valign="top"><a href="docs/images/screenshots/03-incident-workspace.png"><img src="docs/images/screenshots/03-incident-workspace.png" alt="Incident workspace"></a><br><b>Incident workspace</b>. One incident: why it is P1, the confidence breakdown, impact if not fixed, blast radius and the cited guide.</td></tr>
+<tr><td width="50%" valign="top"><a href="docs/images/screenshots/04-queues.png"><img src="docs/images/screenshots/04-queues.png" alt="Queues"></a><br><b>Queues</b>. Incidents routed by the confidence of their guide: act now, L2/L3 review or the SME queue.</td><td width="50%" valign="top"><a href="docs/images/screenshots/05-release-guard.png"><img src="docs/images/screenshots/05-release-guard.png" alt="Release guard"></a><br><b>Release guard</b>. Deployments found from version changes in the logs; error rate before and after; templates new in the release.</td></tr>
+<tr><td width="50%" valign="top"><a href="docs/images/screenshots/06-ask-the-logs.png"><img src="docs/images/screenshots/06-ask-the-logs.png" alt="Ask the logs"></a><br><b>Ask the logs</b>. Plain-English questions answered with read-only tools, every query shown (SPL, Elasticsearch DSL, LogQL).</td><td width="50%" valign="top"><a href="docs/images/screenshots/07-upload.png"><img src="docs/images/screenshots/07-upload.png" alt="Upload and analyze"></a><br><b>Upload and analyze</b>. Drop log files in any common format; stack traces joined and personal data masked before analysis.</td></tr>
+<tr><td width="50%" valign="top"><a href="docs/images/screenshots/08-insights.png"><img src="docs/images/screenshots/08-insights.png" alt="Insights"></a><br><b>Insights</b>. Diagnosis time, accuracy and confidence calibration, computed from this installation's own activity.</td><td width="50%" valign="top"><a href="docs/images/screenshots/09-reports.png"><img src="docs/images/screenshots/09-reports.png" alt="Reports"></a><br><b>Reports</b>. Shift handover and service health report, written from the analyzed incidents; download as Markdown.</td></tr>
+<tr><td width="50%" valign="top"><a href="docs/images/screenshots/10-knowledge-hub.png"><img src="docs/images/screenshots/10-knowledge-hub.png" alt="Knowledge hub"></a><br><b>Knowledge hub</b>. Runbooks, known errors and past incidents, with outdated or missing ones flagged and a two-person review.</td><td width="50%" valign="top"><a href="docs/images/screenshots/11-integrations.png"><img src="docs/images/screenshots/11-integrations.png" alt="Integrations"></a><br><b>Integrations</b>. Add and test log platforms, knowledge sources, hand-off targets and the AI model at runtime.</td></tr>
+<tr><td width="50%" valign="top"><a href="docs/images/screenshots/12-governance.png"><img src="docs/images/screenshots/12-governance.png" alt="Governance"></a><br><b>Governance</b>. Who can see what, masking rules, retention, every model call and the audit log.</td></tr>
+</table>
+
+## Folder structure
+
+```text
+error-log-analyzer/
+├── README.md                 this page
+├── analyzer/                 the platform (Python 3.11+); full layout in analyzer/README.md
+│   ├── error_log_analyzer/   the application package; python -m error_log_analyzer starts it (__main__.py)
+│   │   ├── connectors/       read-only log sources: Splunk, Elasticsearch / OpenSearch, Loki, ServiceNow, files, HTTP, MCP
+│   │   ├── pipeline/         parse → mask PII → cluster (Drain3) → classify → retrieve (RAG) → score
+│   │   ├── agent/            root-cause agent (LangGraph), prompts, the LLM chain, "Ask the logs"
+│   │   ├── knowledge/        KB, incident, CMDB and deployment providers
+│   │   ├── ops/              console features: overview, queues, reports, hand-off, governance, AI model settings
+│   │   ├── api/              REST API (FastAPI): sign-in, roles, audit
+│   │   ├── ui/               web console (Streamlit): app.py, one file per screen in views/, design system
+│   │   └── demo/             synthetic log generator and fault scenarios
+│   ├── config/               run profiles (sample, demo, live) and connector / model-chain examples
+│   ├── data/                 synthetic KB articles, incidents, CMDB, deployments and sample logs
+│   ├── deploy/local/         Windows one-click setup scripts and the Docker Splunk / Elastic / Loki stack
+│   ├── tests/                unit and end-to-end tests (no network)
+│   ├── eval/                 scenario evaluation and its report
+│   └── .vscode/              one-click VS Code tasks (setup, model check, start the demo)
+├── docs/                     solution design (Markdown, Word, PDF), setup guides, sample dumps, workbook, images
+│   └── images/screenshots/   the screens shown above
+└── ui_mockup/                the early clickable mock-up (illustrative numbers only)
+```
 
 ## Solution architecture
 
@@ -57,7 +87,8 @@ Known templates reuse a cached guide, so the LLM runs only for new patterns. Gui
 
 ## Documents
 
-- [Platform README](analyzer/README.md): quick start, demo script, connectors, roles, MCP set-up, tests and limits
+- [Platform README](analyzer/README.md): quick start, demo script, connectors, [code layout](analyzer/README.md#code-layout), [how a captured log reaches the LLM](analyzer/README.md#how-a-captured-log-reaches-the-llm), roles, MCP set-up, tests and limits
+- [Guardrails, LLM use and model routing (Excel)](docs/RootSight-guardrails-llm-routing.xlsx)
 - [Running it on Windows](docs/local-windows-setup.md): hardware, the three demo modes, Docker platforms, optional LLM, connecting your own platforms, troubleshooting
 - [Connecting platforms](docs/connecting-platforms.md): real-time analysis of your own Splunk, Elastic, Loki, ServiceNow or other platforms, step by step
 - [Sample dumps](docs/sample-dumps/): what each platform returns, raw, and what the analyzer keeps after normalizing and masking

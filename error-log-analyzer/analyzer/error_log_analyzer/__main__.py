@@ -1,4 +1,4 @@
-"""Command line for the RootSight.
+"""Command line for RootSight.
 
     python -m error_log_analyzer demo            live demo: generator writes logs, analyzer polls them, UI on :8501
     python -m error_log_analyzer demo --docker   same, but logs go to Splunk, Elasticsearch and Loki (docker compose up first)

@@ -1,4 +1,4 @@
-"""Web UI for the RootSight.
+"""Web UI for RootSight.
 
 Run with ``python -m error_log_analyzer ui`` (the API must be running) or ``python -m error_log_analyzer demo``.
 """

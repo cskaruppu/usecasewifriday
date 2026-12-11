@@ -1,7 +1,7 @@
 """Demo tooling: load the synthetic KB articles and incidents into a ServiceNow Personal Developer
 Instance (PDI), so the demo can show the ServiceNow knowledge / incident path.
 
-THIS SCRIPT WRITES TO SERVICENOW. It is separate from the RootSight
+THIS SCRIPT WRITES TO SERVICENOW. It is separate from RootSight
 runtime, whose ServiceNow connector only reads (Table API GET). Run it only against your own
 developer instance.
 

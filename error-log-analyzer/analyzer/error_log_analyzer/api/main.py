@@ -1,4 +1,4 @@
-"""REST API for the RootSight.
+"""REST API for RootSight.
 
 Run with ``python -m error_log_analyzer api``. Every endpoint needs a bearer token from
 ``POST /auth/login`` and is checked against the caller's role; data access is audited.

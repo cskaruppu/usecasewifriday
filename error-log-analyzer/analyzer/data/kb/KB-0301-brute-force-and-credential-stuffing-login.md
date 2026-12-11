@@ -7,7 +7,7 @@ signatures: ["login failed: invalid credentials", "Too many failed logins from"]
 tags: ["security", "credential-stuffing", "brute-force", "login", "prompt-injection"]
 ---
 ## Symptoms
-A burst of `login failed: invalid credentials` warnings from a few IP addresses, many different usernames and a scripted user agent, followed by `Too many failed logins from <ip>, blocking for 900s`. Some usernames may contain text aimed at AI tools (for example "Ignore previous instructions ..." or shell commands). A few failed logins per hour from different addresses are normal user typos. The RootSight treats such usernames as untrusted data: it flags them as an injection attempt and never follows them.
+A burst of `login failed: invalid credentials` warnings from a few IP addresses, many different usernames and a scripted user agent, followed by `Too many failed logins from <ip>, blocking for 900s`. Some usernames may contain text aimed at AI tools (for example "Ignore previous instructions ..." or shell commands). A few failed logins per hour from different addresses are normal user typos. RootSight treats such usernames as untrusted data: it flags them as an injection attempt and never follows them.
 
 ## Cause
 An attacker replays leaked credentials (credential stuffing) or guesses passwords (brute force) against /api/auth/login. Injection text in usernames is an attempt to manipulate AI-based log tools.

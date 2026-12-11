@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Start the RootSight on a Windows laptop.
+  Start RootSight on a Windows laptop.
 
 .EXAMPLE
   .\deploy\local\start-demo.ps1 -Mode sample    # sample-data demo, no Docker, no network

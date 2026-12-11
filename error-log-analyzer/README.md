@@ -62,8 +62,8 @@ Known templates reuse a cached guide, so the LLM runs only for new patterns. Gui
 - [Connecting platforms](docs/connecting-platforms.md): real-time analysis of your own Splunk, Elastic, Loki, ServiceNow or other platforms, step by step
 - [Sample dumps](docs/sample-dumps/): what each platform returns, raw, and what the analyzer keeps after normalizing and masking
 - [Full solution design (Markdown)](docs/solution-design.md): capability mapping, tech stack, AI pipeline, confidence scoring, MCP tool catalog, UI screens, security and RBAC, evaluation metrics, demo script and build plan
-- [Solution design (PDF)](docs/TCS-Error-Log-Analyzer-solution-design.pdf)
-- [Solution design (Word)](docs/TCS-Error-Log-Analyzer-solution-design.docx)
+- [Solution design (PDF)](docs/RootSight-solution-design.pdf)
+- [Solution design (Word)](docs/RootSight-solution-design.docx)
 
 ## Constraints honoured
 

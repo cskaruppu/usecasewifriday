@@ -19,6 +19,7 @@ dependencies = [
   "numpy>=1.26",
   "langgraph>=0.2",
   "litellm>=1.50",
+  "anthropic>=2.20",  # Claude (provider: anthropic)
   "mcp>=2,<3",
   "streamlit>=1.50",
   "altair>=5.4",

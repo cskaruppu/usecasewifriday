@@ -1,6 +1,8 @@
 # Demo sign-ins for local demos only. Password for each user is '<username>-demo'.
 # Change them with:  python -m error_log_analyzer set-password <username>
 # Roles: viewer, engineer, sre, knowledge_manager, admin (see error_log_analyzer/api/auth.py)
+# persona (optional): l1, l2l3, sme, manager - picks the landing page; defaults from the role.
+# tenants (optional): clients the user may see, e.g. ["Client A"]; default ["*"] = all clients.
 users:
 - username: viewer
   role: viewer
@@ -22,3 +24,19 @@ users:
   role: admin
   display_name: Admin
   password_hash: $2b$12$G14libpjTe5OfKgMsgjsJeNHepP3Yc6MbDU5aPJaRdJr3NHaiIoSO
+- username: l1
+  role: engineer
+  persona: l1
+  tenants: ["Client A"]
+  display_name: Lee (L1 support, Client A only)
+  password_hash: $2b$12$I8OAXSxlJfOXG3HhgUf.xOMbrzPwam2fUbd4Ob4SZh5d9oGmwLOWy
+- username: sme
+  role: engineer
+  persona: sme
+  display_name: Sara (database SME)
+  password_hash: $2b$12$k.TKJLXR8XhjZ/Hvk1kd.O19N49cY6kTKP5MKlj2GE050v4L5TJ4G
+- username: manager
+  role: viewer
+  persona: manager
+  display_name: Morgan (service delivery manager)
+  password_hash: $2b$12$cHOVEyrHOk2kqup3XRUYjO6BgIf8msfhg2i8OiZfaHdvGHC7qma0C

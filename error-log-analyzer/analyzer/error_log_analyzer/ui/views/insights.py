@@ -2,75 +2,115 @@ import pandas as pd
 import streamlit as st
 
 from error_log_analyzer.ui import client
-from error_log_analyzer.ui.components import bar_chart
+from error_log_analyzer.ui.components import (
+    BANDS,
+    band_chip,
+    bar_chart,
+    chip,
+    empty_state,
+    esc,
+    icon,
+    kpis,
+    num,
+    page_header,
+    service_colors,
+    svc_label,
+    table,
+)
 
-st.title("Insights")
-st.caption("Computed from this installation's own activity. Nothing here is estimated or invented: empty means "
-           "no data yet.")
+meta = st.session_state["meta"]
+colors = service_colors(meta["services"])
+page_header("Insights", "Computed from this installation's own activity. Nothing here is estimated or invented: "
+                        "an empty panel means there is no data yet.")
 
 ins = client.safe(client.get, "/insights")
 if ins is None:
     st.stop()
-fb, fn = ins["feedback"], ins["funnel"]
+fb, fn = ins.get("feedback") or {}, ins.get("funnel") or {}
 
-m = st.columns(5)
-m[0].metric("Guides rated", fb["rated"], border=True)
-m[1].metric("Acceptance rate", f"{fb['acceptance_rate']:.0%}" if fb["acceptance_rate"] is not None else "–",
-            border=True, help="Accepted / (accepted + corrected + rejected)")
-m[2].metric("Time to accepted guide", f"{ins['mttd_minutes']:.1f} min" if ins["mttd_minutes"] else "–",
-            border=True, help="From the template's first event to an engineer accepting its guide (live mode only)")
-m[3].metric("Average confidence", f"{ins['avg_confidence']:.2f}" if ins["avg_confidence"] else "–", border=True)
-m[4].metric("Learned corrections", ins["learned_labels"], border=True,
-            help="Category corrections the classifier learned without retraining")
+kpis([
+    {"label": "Guides rated", "icon": "rate_review", "value": num(fb.get("rated")), "context": "accept · correct · reject"},
+    {"label": "Acceptance rate", "icon": "thumb_up",
+     "value": f"{fb['acceptance_rate']:.0%}" if fb.get("acceptance_rate") is not None else "–",
+     "context": "accepted of all rated", "help": "Accepted / (accepted + corrected + rejected)"},
+    {"label": "Time to accepted guide", "icon": "timer",
+     "value": f"{ins['mttd_minutes']:.1f}" if ins.get("mttd_minutes") else "–", "unit": "min" if ins.get("mttd_minutes") else None,
+     "context": "first event → accepted guide (live mode)",
+     "help": "From the template's first event to an engineer accepting its guide (live mode only)"},
+    {"label": "Average confidence", "icon": "verified",
+     "value": f"{ins['avg_confidence']:.2f}" if ins.get("avg_confidence") else "–", "context": "across all guides"},
+    {"label": "Learned corrections", "icon": "school", "value": num(ins.get("learned_labels")),
+     "context": "learned without retraining", "help": "Category corrections the classifier learned without retraining"},
+])
 
-c1, c2 = st.columns(2, gap="large")
-with c1:
-    with st.container(border=True):
-        st.markdown("**Cost funnel** · how much reaches each stage")
-        stages = pd.DataFrame({"Stage": ["Raw events read", "WARN+ events analyzed", "Error templates", "Guides written",
-                                         "Guides that used an LLM", "LLM calls"],
-                               "Count": [fn["raw_events"], fn["analyzed_events"], fn["templates"], fn["guides"],
-                                         fn["guides_llm"], fn["llm_calls"]]})
-        st.altair_chart(bar_chart(stages, "Count", "Stage", "Count"), width="stretch")
-        st.caption(f"Tokens used: {fn['tokens']:,} · guide cache hits: {fn['cache_hits']:,} · LLM: {ins['llm']}. "
-                   "Clustering means the model sees one template, not every line.")
-with c2:
-    with st.container(border=True):
-        st.markdown("**Errors by category** · events in all templates")
-        cats = pd.DataFrame(ins["by_category"])
-        if not cats.empty:
-            cats["category"] = cats["category"].fillna("Unclassified")
-            st.altair_chart(bar_chart(cats, "events", "category", "Events"), width="stretch")
-        else:
-            st.caption("No data yet.")
+c1, c2 = st.columns(2, gap="medium")
+with c1, st.container(key="card_funnel"):
+    st.html(f'<div class="card-h"><span class="t">{icon("filter_alt")}Cost funnel</span>'
+            f'<span class="s">how much of the log volume reaches each stage</span></div>')
+    stages = pd.DataFrame({"Stage": ["Raw events read", "WARN+ events analyzed", "Error templates", "Guides written",
+                                     "Guides that used an LLM", "LLM calls"],
+                           "Count": [fn.get("raw_events", 0), fn.get("analyzed_events", 0), fn.get("templates", 0),
+                                     fn.get("guides", 0), fn.get("guides_llm", 0), fn.get("llm_calls", 0)]})
+    if stages["Count"].sum():
+        st.altair_chart(bar_chart(stages, "Count", "Stage", "Count", sort=False), width="stretch")
+    else:
+        empty_state("hourglass_empty", "No events read yet")
+    st.html(f'<div class="foot">{icon("info")}Tokens used: {num(fn.get("tokens"))} · guide cache hits: '
+            f'{num(fn.get("cache_hits"))} · LLM: {esc(ins.get("llm"))}. Clustering means a model sees one template, '
+            f'not every line.</div>')
+with c2, st.container(key="card_cats"):
+    st.html(f'<div class="card-h"><span class="t">{icon("category")}Errors by category</span>'
+            f'<span class="s">events in all templates</span></div>')
+    cats = pd.DataFrame(ins.get("by_category") or [])
+    if not cats.empty:
+        cats["category"] = cats["category"].fillna("Unclassified")
+        st.altair_chart(bar_chart(cats, "events", "category", "Events"), width="stretch")
+    else:
+        empty_state("hourglass_empty", "No data yet")
 
-c3, c4 = st.columns(2, gap="large")
-with c3:
-    with st.container(border=True):
-        st.markdown("**Confidence calibration** · do high-confidence guides get accepted more?")
-        if ins["calibration"]:
-            cal = pd.DataFrame(ins["calibration"]).rename(columns={"band": "Band", "rated": "Rated",
-                                                                   "accepted": "Accepted"})
-            st.dataframe(cal, hide_index=True, width="stretch",
-                         column_config={"Accepted": st.column_config.ProgressColumn(min_value=0, max_value=1,
-                                                                                    format="percent")})
-        else:
-            st.caption("Rate a few guides (Accept / Correct / Reject) to see calibration.")
-        bands = ins["bands"]
-        st.caption("Guides by band: " + (", ".join(f"{k} {v}" for k, v in bands.items()) if bands else "none yet"))
-with c4:
-    with st.container(border=True):
-        st.markdown("**Privacy** · values masked before storage or any model call")
-        if ins["masked"]:
-            masked = pd.DataFrame([{"Type": k.replace("_", " ").title(), "Masked": v} for k, v in ins["masked"].items()])
-            st.altair_chart(bar_chart(masked, "Masked", "Type", "Values masked"), width="stretch")
-        else:
-            st.caption("Nothing masked yet.")
+c3, c4 = st.columns(2, gap="medium")
+with c3, st.container(key="card_calib"):
+    st.html(f'<div class="card-h"><span class="t">{icon("balance")}Confidence calibration</span>'
+            f'<span class="s">do high-confidence guides get accepted more often?</span></div>')
+    if ins.get("calibration"):
+        rows = [{"Band": band_chip(r["band"], short=True), "Rated": num(r["rated"]),
+                 "Accepted": f'<span class="meter" style="width:90px"><i style="width:{float(r["accepted"]) * 100:.0f}%"></i>'
+                             f'</span>{float(r["accepted"]):.0%}'} for r in ins["calibration"]]
+        table([("Band", "nowrap"), ("Rated", "num"), ("Accepted", "nowrap")], rows, key="calib")
+    else:
+        empty_state("rate_review", "No ratings yet", "Rate a few guides with Accept, Correct or Reject to see calibration.")
+    bands = ins.get("bands") or {}
+    if bands:
+        st.html('<div class="chips" style="margin-top:12px"><span class="muted" style="font-size:12px">Guides by band</span>'
+                + "".join(chip(f"{k.title()} · {num(v)}", BANDS[k][0], BANDS[k][1], title=BANDS[k][2]) for k, v in
+                          sorted(bands.items(), key=lambda kv: list(BANDS).index(kv[0]) if kv[0] in BANDS else 9) if k in BANDS)
+                + "</div>")
+with c4, st.container(key="card_privacy"):
+    st.html(f'<div class="card-h"><span class="t">{icon("shield")}Privacy</span>'
+            f'<span class="s">values masked before storage or any model call</span></div>')
+    masked = ins.get("masked") or {}
+    if masked:
+        mdf = pd.DataFrame([{"Type": k.replace("_", " ").title(), "Masked": v} for k, v in masked.items()])
+        st.altair_chart(bar_chart(mdf, "Masked", "Type", "Values masked"), width="stretch")
+    else:
+        empty_state("shield", "Nothing masked yet")
 
-with st.container(border=True):
-    st.markdown("**Most frequent templates**")
-    top = pd.DataFrame(ins["top_templates"])
-    if not top.empty:
-        st.dataframe(top.rename(columns={"cluster_id": "Template id", "service": "Application",
-                                         "template": "Template (masked)", "count": "Events", "category": "Category"}),
-                     hide_index=True, width="stretch")
+st.html(f'<div class="card-h" style="margin:18px 0 8px 0"><span class="t" style="font-size:15.5px">'
+        f'{icon("leaderboard")}Most frequent templates</span><span class="s">all time · select a row to open its guide</span></div>')
+top = ins.get("top_templates") or []
+if top:
+    rows = [{
+        "id": r["cluster_id"],
+        "Template": f'<div class="tpl">{esc(r["template"])}</div><div class="tpl-meta"><span class="mono">'
+                    f'{esc(r["cluster_id"])}</span></div>',
+        "Application": svc_label(r["service"], colors),
+        "Events": num(r.get("count")),
+        "Category": esc(r.get("category") or "Unclassified"),
+    } for r in top]
+    clicked = table([("Template", ""), ("Application", "nowrap"), ("Events", "num"), ("Category", "wrap")], rows,
+                    key="top_templates", row_id="id")
+    if clicked:
+        st.session_state["cluster"] = clicked
+        st.switch_page("views/guide.py")
+else:
+    empty_state("inbox", "No templates yet")

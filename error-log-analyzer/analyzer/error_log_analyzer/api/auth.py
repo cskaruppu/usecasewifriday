@@ -35,8 +35,25 @@ PERMISSIONS: dict[str, set[str]] = {
     "release_guard": {"engineer", "sre", "admin"},
     "demo_control": {"sre", "admin"},                 # inject demo scenarios
     "kb_manage": {"knowledge_manager", "admin"},      # KB gaps and drafts; no access to raw logs
+    "kb_propose": {"engineer", "sre", "knowledge_manager", "admin"},  # propose a knowledge update for review
+    "kb_approve": {"knowledge_manager", "admin"},     # approve or reject proposed knowledge updates
+    "handoff": {"engineer", "sre", "admin"},          # create a ServiceNow ticket / post to Teams (never remediates)
+    "reports": {"viewer", "engineer", "sre", "knowledge_manager", "admin"},  # handover and health reports
     "admin": {"admin"},                               # sources, audit, reset
 }
+
+# Personas pick the landing page and what is shown first; permissions still come from the role.
+PERSONAS: dict[str, dict[str, str]] = {
+    "l1": {"label": "L1 support", "landing": "triage",
+           "focus": "Act on high-confidence incidents; hand the rest on with one click."},
+    "l2l3": {"label": "L2/L3 engineer", "landing": "workspace",
+             "focus": "Investigate: evidence, hypotheses, the service map and the resolution guide."},
+    "sme": {"label": "Subject-matter expert", "landing": "sme_queue",
+            "focus": "Low-confidence incidents routed to you, and knowledge updates to review."},
+    "manager": {"label": "Manager", "landing": "overview",
+                "focus": "Error heatmap, SLA risk, shift handover and the health report."},
+}
+DEFAULT_PERSONA = {"viewer": "l1", "engineer": "l2l3", "sre": "l2l3", "knowledge_manager": "sme", "admin": "manager"}
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -46,6 +63,19 @@ class User:
     username: str
     role: str
     display_name: str
+    tenants: tuple[str, ...] = ("*",)  # clients this user may see; "*" = all
+    persona: str = ""
+
+    def __post_init__(self) -> None:
+        if self.persona not in PERSONAS:
+            self.persona = DEFAULT_PERSONA.get(self.role, "l1")
+
+    @property
+    def all_tenants(self) -> bool:
+        return "*" in self.tenants or self.role == "admin"
+
+    def sees_tenant(self, tenant: str | None) -> bool:
+        return self.all_tenants or (tenant or "") in self.tenants
 
     def can(self, permission: str) -> bool:
         return self.role in PERMISSIONS.get(permission, set())
@@ -100,7 +130,7 @@ class Auth:
             self._failures[username] = recent + [now]
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid username or password")
         self._failures.pop(username, None)
-        user = User(username, u["role"], u.get("display_name", username))
+        user = _user(username, u)
         token = jwt.encode({"sub": username, "role": user.role, "name": user.display_name,
                             "exp": int(now + self.settings.security.token_minutes * 60), "iat": int(now)},
                            self.secret, algorithm="HS256")
@@ -114,7 +144,15 @@ class Auth:
         u = self.users().get(claims["sub"])
         if not u:  # user removed since the token was issued
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Unknown user")
-        return User(claims["sub"], u["role"], u.get("display_name", claims["sub"]))
+        return _user(claims["sub"], u)
+
+
+def _user(username: str, u: dict[str, Any]) -> User:
+    tenants = u.get("tenants") or ["*"]
+    if isinstance(tenants, str):
+        tenants = [tenants]
+    return User(username, u["role"], u.get("display_name", username), tuple(str(t) for t in tenants),
+                str(u.get("persona") or ""))
 
 
 def current_user(request: Request, creds: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> User:

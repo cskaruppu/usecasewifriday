@@ -16,8 +16,15 @@ import streamlit as st  # noqa: E402
 
 from error_log_analyzer import PRODUCT_NAME  # noqa: E402
 from error_log_analyzer.ui import client  # noqa: E402
-from error_log_analyzer.ui.components import (ROLE_LABEL, context_bar, esc, icon, initials,  # noqa: E402
-                                              inject_css, notice)
+from error_log_analyzer.ui.components import (  # noqa: E402
+    ROLE_LABEL,
+    context_bar,
+    esc,
+    icon,
+    initials,
+    inject_css,
+    notice,
+)
 
 HERE = Path(__file__).resolve().parent
 st.set_page_config(page_title=PRODUCT_NAME, page_icon=str(HERE / "assets" / "icon.svg"), layout="wide",
@@ -133,21 +140,28 @@ with st.sidebar:
             if isinstance(scenarios, dict):
                 scenarios = scenarios.get("scenarios", [])
             if scenarios:
-                names = {s["name"] if isinstance(s, dict) else s: s for s in scenarios}
-                choice = st.selectbox("Scenario", list(names), label_visibility="collapsed",
-                                      format_func=lambda n: names[n].get("title", n) if isinstance(names[n], dict) else n)
+                # The generator identifies a scenario by "id" and names it in "name" (older builds: "name"/"title").
+                names = {(s.get("id") or s.get("name")) if isinstance(s, dict) else s: s for s in scenarios}
+
+                def _title(n: str) -> str:
+                    info = names[n]
+                    if not isinstance(info, dict):
+                        return n
+                    return info.get("title") or (info.get("name") if info.get("id") else None) or n
+
+                choice = st.selectbox("Scenario", list(names), label_visibility="collapsed", format_func=_title)
                 info = names[choice]
                 if isinstance(info, dict) and info.get("description"):
                     st.caption(info["description"])
                 if st.button("Inject now", icon=":material/bolt:", width="stretch"):
                     out = client.safe(client.post, "/demo/inject", {"scenario": choice})
                     if out is not None:
-                        st.toast(f"Injected {choice}. Errors appear within a few seconds.", icon=":material/bolt:")
+                        st.toast(f"Injected: {_title(choice)}. Errors appear within a few seconds.", icon=":material/bolt:")
             else:
                 st.caption("Generator not reachable.")
     role = ROLE_LABEL.get(user["role"], user["role"].replace("_", " ").title())
     st.html(f'<div class="sbrule"></div><div class="sbuser"><span class="av">{esc(initials(user["name"]))}</span>'
-            f'<div><div class="n">{esc(user["name"])}</div><div class="r">{esc(role)} · read-only access</div></div></div>'
+            f'<div><div class="n">{esc(user["name"])}</div><div class="r">{esc(role)} · read-only</div></div></div>'
             f'<div class="sbnote">{icon("policy")}Every query is audited</div>')
     with st.container(key="signout"):
         if st.button("Sign out", icon=":material/logout:", type="tertiary"):

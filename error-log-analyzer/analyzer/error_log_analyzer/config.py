@@ -44,10 +44,14 @@ class LLMConfig(BaseModel):
     max_tokens: int = 1500
     timeout_seconds: int = 120
     consistency_samples: int = 3  # extra samples are only drawn for borderline scores
+    # Claude only (provider: anthropic): reasoning effort low | medium | high | xhigh | max, and whether the
+    # API may re-run a declined request on a fallback model (server-side fallbacks)
+    effort: str = "high"
+    fallbacks: bool = True
 
     @property
     def enabled(self) -> bool:
-        return self.provider not in ("", "none") and bool(self.model)
+        return self.provider not in ("", "none") and (bool(self.model) or self.provider == "anthropic")
 
 
 class EngineConfig(BaseModel):
@@ -86,6 +90,26 @@ class DemoConfig(BaseModel):
     generator_url: str | None = "http://127.0.0.1:8765"
 
 
+class SLAConfig(BaseModel):
+    """Resolution targets per priority, used by the SLA risk predictor (minutes)."""
+    targets_minutes: dict[str, int] = Field(default_factory=lambda: {"P1": 240, "P2": 480, "P3": 1440, "P4": 4320})
+    # expected fix time when no similar past incident says otherwise
+    default_fix_minutes: dict[str, int] = Field(default_factory=lambda: {"P1": 90, "P2": 180, "P3": 480, "P4": 1440})
+    at_risk_ratio: float = 0.75  # predicted time / target at or above this is "at risk"; 1.0 or more "likely breach"
+
+
+class CrossClientConfig(BaseModel):
+    """Anonymised failure patterns across clients. Off unless contracts allow it."""
+    enabled: bool = False
+    participants: list[str] = Field(default_factory=list)  # clients whose contracts allow it; empty = none
+    min_clients: int = 2
+
+
+class KnowledgeGovernanceConfig(BaseModel):
+    review_days: int = 365                 # articles not reviewed for longer are flagged as outdated
+    approved_dir: str = "state/kb-approved"  # approved knowledge updates are written here as markdown
+
+
 class Settings(BaseModel):
     name: str = "TCS AI-Driven Application Error Log Analyzer"
     client: str = "Demo client (synthetic)"
@@ -98,6 +122,13 @@ class Settings(BaseModel):
     demo: DemoConfig = Field(default_factory=DemoConfig)
     sources: list[dict[str, Any]] = Field(default_factory=list)
     knowledge: list[dict[str, Any]] = Field(default_factory=list)  # KB, incidents, CMDB and change providers
+    sla: SLAConfig = Field(default_factory=SLAConfig)
+    cross_client: CrossClientConfig = Field(default_factory=CrossClientConfig)
+    knowledge_governance: KnowledgeGovernanceConfig = Field(default_factory=KnowledgeGovernanceConfig)
+    # create-ticket / post-message targets (ServiceNow incident, Microsoft Teams); nothing is ever remediated
+    handoff: dict[str, Any] = Field(default_factory=dict)
+    integrations_file: str = "state/integrations.yaml"  # integrations added from the UI (no secrets inside)
+    ui_url: str = "http://localhost:8501"
     api_url: str = "http://127.0.0.1:8100"
     config_path: str = ""
 
@@ -120,4 +151,50 @@ def load_settings(path: str | Path | None = None) -> Settings:
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     settings = Settings.model_validate(expand_env(raw))
     settings.config_path = str(path)
+    merge_integrations(settings)
     return settings
+
+
+def _entry_name(entry: dict[str, Any]) -> str:
+    return str(entry.get("name") or entry.get("type") or "")
+
+
+def merge_integrations(settings: Settings) -> None:
+    """Merge the integrations saved from the UI (``settings.integrations_file``) into ``settings``.
+
+    The file has the same shape as the main config (``sources``, ``knowledge``, ``handoff``, ``llm``) and
+    holds ``${VAR}`` references instead of secrets; they are expanded here the same way. An entry from the
+    file replaces a config entry with the same name. A broken file is skipped with a warning.
+    """
+    path = settings.path(settings.integrations_file)
+    if not path.is_file():
+        return
+    try:
+        data = expand_env(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+        if not isinstance(data, dict):
+            raise ValueError("not a mapping")
+        merged: dict[str, list[dict[str, Any]]] = {}
+        for key in ("sources", "knowledge"):
+            entries = list(getattr(settings, key))
+            for entry in data.get(key) or []:
+                if not isinstance(entry, dict) or not _entry_name(entry):
+                    continue
+                idx = next((i for i, e in enumerate(entries) if _entry_name(e) == _entry_name(entry)), None)
+                if idx is None:
+                    entries.append(entry)
+                else:
+                    entries[idx] = entry
+            merged[key] = entries
+        handoff = data.get("handoff") or {}
+        handoff = {**settings.handoff, **({k: v for k, v in handoff.items() if isinstance(v, dict)}
+                                          if isinstance(handoff, dict) else {})}
+        llm = data.get("llm")
+        llm_cfg = (LLMConfig.model_validate({**settings.llm.model_dump(), **llm})
+                   if isinstance(llm, dict) and llm else settings.llm)
+    except Exception as exc:  # noqa: BLE001 - a bad integrations file must not stop the analyzer
+        import logging
+
+        logging.getLogger(__name__).warning("Ignoring %s: %s", path, type(exc).__name__)
+        return
+    settings.sources, settings.knowledge = merged["sources"], merged["knowledge"]
+    settings.handoff, settings.llm = handoff, llm_cfg

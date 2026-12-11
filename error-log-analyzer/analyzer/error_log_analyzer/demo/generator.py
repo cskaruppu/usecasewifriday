@@ -727,6 +727,8 @@ def _build_parser() -> argparse.ArgumentParser:
     s.add_argument("--loki-url", default=None, help="default $LOKI_URL or http://localhost:3100")
 
     sub.add_parser("list", help="list the fault scenarios")
+    from error_log_analyzer.demo import replay as _replay
+    _replay.add_parser(sub)
     return p
 
 
@@ -814,6 +816,9 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_batch(args)
         if args.command == "stream":
             return _cmd_stream(args)
+        if args.command == "replay":
+            from error_log_analyzer.demo import replay as _replay
+            return _replay.run(args)
         return _cmd_list()
     except (KeyError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)

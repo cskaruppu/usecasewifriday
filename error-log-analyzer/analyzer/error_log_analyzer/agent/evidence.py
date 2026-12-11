@@ -181,6 +181,10 @@ _GENERIC_DIAGNOSTICS = {
 # ---------------------------------------------------------------------------
 
 
+def _is_runbook(a: KBArticle) -> bool:
+    return a.id.upper().startswith("RB-") or any(t.lower() in ("runbook", "rollback") for t in a.tags)
+
+
 def compose_guide(pack: EvidencePack, severity: str) -> ResolutionGuide:
     c = pack.cluster
     service = pack.service
@@ -199,8 +203,10 @@ def compose_guide(pack: EvidencePack, severity: str) -> ResolutionGuide:
         cause = first_sentences(article.cause, 1) or article.title
         cands.append((top.relevance * 1.0, Hypothesis(cause=cause, likelihood=0, evidence=ev)))
     for hit in pack.kb_hits[1:3]:
+        a: KBArticle = hit.doc.obj  # type: ignore[assignment]
+        if _is_runbook(a):
+            continue  # a runbook says what to do, not why it failed: it is cited by the steps instead
         if hit.relevance >= 0.35 and (not article or hit.doc.id != article.id):
-            a: KBArticle = hit.doc.obj  # type: ignore[assignment]
             cands.append((hit.relevance * 0.5, Hypothesis(cause=first_sentences(a.cause, 1) or a.title,
                                                           likelihood=0, evidence=[a.id])))
             break

@@ -12,7 +12,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Callable, Any, Iterable
 
 from error_log_analyzer.models import LogEvent
 
@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts REAL NOT NULL, level TEXT, level_rank INTEGER, service TEXT, env TEXT, version TEXT,
   trace_id TEXT, message TEXT, stack TEXT, logger TEXT, source TEXT, source_type TEXT,
-  cluster_id TEXT, attrs TEXT, injection INTEGER DEFAULT 0, ingest_id TEXT
+  cluster_id TEXT, attrs TEXT, injection INTEGER DEFAULT 0, ingest_id TEXT, tenant TEXT, cloud TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_events_ts ON events(ts);
 CREATE INDEX IF NOT EXISTS ix_events_service_ts ON events(service, ts);
@@ -75,6 +75,14 @@ CREATE TABLE IF NOT EXISTS llm_usage (
 CREATE TABLE IF NOT EXISTS counters (key TEXT PRIMARY KEY, value REAL);
 """
 
+# Columns added after the first release: (table, column, type). Added in place on older databases.
+MIGRATIONS = [
+    ("events", "tenant", "TEXT"), ("events", "cloud", "TEXT"),
+    ("feedback", "manual_minutes", "REAL"),
+    ("kb_drafts", "category", "TEXT"), ("kb_drafts", "apps", "TEXT"), ("kb_drafts", "kb_id", "TEXT"),
+    ("kb_drafts", "reviewer", "TEXT"), ("kb_drafts", "reviewed", "REAL"), ("kb_drafts", "review_note", "TEXT"),
+]
+
 
 def to_epoch(dt: datetime) -> float:
     return dt.timestamp()
@@ -93,6 +101,12 @@ class Store:
         self._db.row_factory = sqlite3.Row
         with self._lock:
             self._db.executescript(SCHEMA)
+            for table, column, kind in MIGRATIONS:
+                cols = {r[1] for r in self._db.execute(f"PRAGMA table_info({table})")}
+                if column not in cols:
+                    self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+            self._db.execute("CREATE INDEX IF NOT EXISTS ix_events_tenant_ts ON events(tenant, ts)")
+            self._db.commit()
 
     # -- low level ----------------------------------------------------------
 
@@ -122,18 +136,23 @@ class Store:
 
     # -- events -------------------------------------------------------------
 
-    def insert_events(self, events: list[tuple[LogEvent, str | None, bool]], ingest_id: str) -> None:
+    def insert_events(self, events: list[tuple[LogEvent, str | None, bool]], ingest_id: str,
+                      dims: Callable[[LogEvent], tuple[str, str]] | None = None) -> None:
+        """``dims`` gives (tenant, cloud) for an event; without it they come from its attributes."""
         rows = []
         for ev, cluster_id, injection in events:
+            tenant, cloud = dims(ev) if dims else (str(ev.attributes.get("client") or ""),
+                                                   str(ev.attributes.get("cloud") or ""))
             rows.append((
                 to_epoch(ev.timestamp), ev.level, ev.level_rank, ev.service, ev.env, ev.version, ev.trace_id,
                 ev.message[:4000], (ev.stack_trace or "")[:8000] or None, ev.logger, ev.source, ev.source_type,
                 cluster_id, json.dumps(ev.attributes, default=str)[:4000] if ev.attributes else None,
-                1 if injection else 0, ingest_id,
+                1 if injection else 0, ingest_id, tenant or None, cloud or None,
             ))
         self.executemany(
             "INSERT INTO events(ts, level, level_rank, service, env, version, trace_id, message, stack, logger,"
-            " source, source_type, cluster_id, attrs, injection, ingest_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " source, source_type, cluster_id, attrs, injection, ingest_id, tenant, cloud)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             rows)
 
     def prune(self, older_than: float, max_rows: int) -> int:

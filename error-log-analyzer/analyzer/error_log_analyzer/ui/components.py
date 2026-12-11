@@ -17,7 +17,6 @@ All dynamic text is HTML-escaped before it is placed in markup: log lines are un
 from __future__ import annotations
 
 import html
-import json
 import re
 from datetime import datetime, timezone
 from typing import Any, Iterable
@@ -340,10 +339,11 @@ div[data-testid="stVerticalBlockBorderWrapper"] {background: var(--surface); bor
 div[data-testid="stToast"] {border-radius: var(--r-md); box-shadow: var(--shadow-2);}
 /* ---------- sidebar shell ---------- */
 [data-testid="stSidebar"] {border-right: 1px solid var(--shell-line);}
+[data-testid="stSidebar"][data-collapsed="false"] {width: 280px !important; min-width: 280px !important;}
 [data-testid="stSidebarHeader"] {height: .5rem; padding: 0 .75rem; min-height: 0;}
 [data-testid="stSidebarContent"] {padding-top: 0;}
-[data-testid="stSidebarUserContent"] {padding: 0 1rem 1.25rem 1rem;}
-[data-testid="stSidebarCollapseButton"] {position: absolute; right: 8px; top: 18px; z-index: 5;}
+[data-testid="stSidebarUserContent"] {padding: 0 .8rem 1.25rem .8rem;}
+[data-testid="stSidebarCollapseButton"] {position: absolute; right: 6px; top: 4px; z-index: 5;}
 [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p {color: var(--shell-ink-2);}
 [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] {padding: 5px 10px; margin: 0; border-radius: 6px;
   color: var(--shell-ink-2); min-height: 32px;}
@@ -357,10 +357,14 @@ div[data-testid="stToast"] {border-radius: var(--r-md); box-shadow: var(--shadow
 [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {gap: .35rem;}
 [data-testid="stSidebar"] .st-key-signout button {color: var(--shell-ink-2); padding: 0; min-height: 0;}
 [data-testid="stSidebar"] [data-testid="stExpander"] details {background: var(--shell-2); border-color: var(--shell-line);}
-.brand {display: flex; gap: 11px; align-items: center; padding: 18px 2px 14px 2px; margin-right: 26px;}
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"], [data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {color: var(--shell-ink-2); opacity: 1;}
+[data-testid="stSidebar"] [data-testid="stExpander"] button[kind="secondary"] {background: var(--shell); color: var(--shell-ink); border-color: var(--shell-line);}
+[data-testid="stSidebar"] [data-testid="stExpander"] button[kind="secondary"]:hover {border-color: var(--shell-accent); color: #ffffff;}
+.brand {display: flex; gap: 10px; align-items: center; padding: 20px 2px 14px 4px;}
+.brand > div {white-space: nowrap;}
 .brand img {width: 32px; height: 32px; flex: none;}
 .brand .b1 {font-size: 10.5px; font-weight: 600; color: var(--shell-ink-2); letter-spacing: .02em; line-height: 1.2;}
-.brand .b2 {font-size: 15.5px; font-weight: 650; color: #fff; letter-spacing: -0.01em; line-height: 1.25;}
+.brand .b2 {font-size: 15px; font-weight: 650; color: #fff; letter-spacing: -0.01em; line-height: 1.25;}
 .navgroup {font-size: 10.5px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: #7f879a;
   padding: 14px 10px 4px 10px;}
 .sbrule {height: 1px; background: var(--shell-line); margin: 12px 0 6px 0;}
@@ -372,7 +376,7 @@ div[data-testid="stToast"] {border-radius: var(--r-md); box-shadow: var(--shadow
 .sbnote {font-size: 11.5px; color: var(--shell-ink-2); line-height: 1.45; padding: 2px 2px;}
 .sbnote .ms {font-size: 14px; vertical-align: -2px; margin-right: 4px;}
 /* ---------- context bar & page header ---------- */
-.ctxbar {display: flex; align-items: center; gap: 18px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2);
+.ctxbar {display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2);
   padding: 0 0 12px 0; border-bottom: 1px solid var(--line); margin: -6px 0 18px 0;}
 .ctxbar .grp {display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;}
 .ctxbar .k {color: var(--ink-3);}
@@ -405,8 +409,8 @@ div[data-testid="stToast"] {border-radius: var(--r-md); box-shadow: var(--shadow
   padding: 16px 18px; margin: 0 0 2px 0;}
 .card.flush {padding: 0; overflow: hidden;}
 .card.tint {background: var(--surface-2);}
-.card-h {display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px;}
-.card-h .t {font-size: 14.5px; font-weight: 650; color: var(--ink);}
+.card-h {display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; row-gap: 2px; margin-bottom: 10px;}
+.card-h .t {font-size: 14.5px; font-weight: 650; color: var(--ink); white-space: nowrap;}
 .card-h .t .ms {font-size: 18px; color: var(--ink-3); margin-right: 6px; vertical-align: -4px;}
 .card-h .s {font-size: 12.5px; color: var(--ink-3);}
 .card-h .r {margin-left: auto; display: flex; gap: 6px; align-items: center;}
@@ -482,6 +486,7 @@ table.dt {width: 100%%; border-collapse: separate; border-spacing: 0; font-size:
 table.dt th {position: sticky; top: 0; background: var(--surface-2); text-align: left; font-size: 11px; font-weight: 650;
   letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); padding: 9px 12px; border-bottom: 1px solid var(--line);
   white-space: nowrap;}
+table.dt td.wrap {white-space: normal; min-width: 110px; max-width: 170px; line-height: 1.35;}
 table.dt td {padding: 9px 12px; border-bottom: 1px solid #efede7; vertical-align: middle;}
 table.dt tr:last-child td {border-bottom: 0;}
 table.dt td.num, table.dt th.num {text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap;}
@@ -493,7 +498,7 @@ table.dt tbody tr.click:hover td.go .ms {color: var(--accent); transform: transl
 table.dt td.go {width: 28px; padding-left: 0; text-align: right;}
 table.dt td.go .ms {color: var(--line-strong); font-size: 20px; transition: transform .12s ease;}
 .tpl {font-family: var(--font-mono); font-size: 12.2px; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 520px;}
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 460px; min-width: 240px;}
 .tpl-meta {font-size: 11.5px; color: var(--ink-3); margin-top: 3px; display: flex; gap: 8px; align-items: center;
   white-space: nowrap;}
 .tpl-meta .mono {font-size: 11px; color: var(--ink-2);}
@@ -509,21 +514,22 @@ table.dt td.go .ms {color: var(--line-strong); font-size: 20px; transition: tran
   border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--ink-3); flex-wrap: wrap;}
 .logv-h .lg {display: inline-flex; align-items: center; gap: 6px;}
 .logv-h .sw {width: 10px; height: 10px; border-radius: 2px; display: inline-block;}
-.ln {display: grid; grid-template-columns: 96px 50px 118px minmax(0, 1fr) auto; gap: 10px; padding: 5px 12px 5px 9px;
+.ln {display: grid; grid-template-columns: 104px 46px 128px minmax(0, 1fr); gap: 12px; padding: 5px 12px 5px 9px;
   border-left: 3px solid transparent; font-family: var(--font-mono); font-size: 12px; line-height: 1.55;
   border-bottom: 1px solid #f3f1ec; scroll-margin-top: 90px;}
 .ln:last-child {border-bottom: 0;}
 .ln .g {color: var(--ink-3); font-size: 11px; line-height: 1.4;}
 .ln .g b {display: block; color: var(--ink-2); font-weight: 500; font-size: 11.5px;}
-.ln .m {white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink);}
+.ln .m {white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); min-width: 0;}
 .ln .s {color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
-.ln .stack {color: var(--ink-3); font-size: 11.2px;}
+.ln .stack {color: var(--ink-3); font-size: 11.2px; display: block; white-space: pre; overflow: hidden; text-overflow: ellipsis;}
+.ln .stack span {display: block; overflow: hidden; text-overflow: ellipsis;}
 .ln.ctx .m {color: var(--ink-2);}
 .ln.own {background: #fbfaf7; border-left-color: var(--line-strong);}
 .ln.hit {background: #f3f5fe; border-left-color: var(--accent);}
 .ln:target {background: #e3e9fd; box-shadow: inset 0 0 0 1px var(--accent-200); animation: flash 1.6s ease-out 1;}
 @keyframes flash {0%% {background: #c9d4fb;} 100%% {background: #e3e9fd;}}
-.ln .refs {display: flex; gap: 3px; align-items: flex-start; flex-wrap: wrap; justify-content: flex-end; max-width: 150px;}
+.ln .refs {display: flex; gap: 3px; flex-wrap: wrap; margin-top: 5px;}
 .ref {display: inline-block; font-family: var(--font-ui); font-size: 10.5px; font-weight: 700; color: #fff;
   background: var(--accent); border-radius: 3px; padding: 1px 5px; line-height: 1.4; letter-spacing: .02em;}
 .lvl {font-weight: 600; font-size: 11.5px;}
@@ -544,7 +550,7 @@ table.dt td.go .ms {color: var(--line-strong); font-size: 20px; transition: tran
 .lik b {font-size: 15px; color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums;}
 .lik .bar {height: 6px; background: var(--accent-100); border-radius: 3px; margin-top: 6px; overflow: hidden;}
 .lik .bar i {display: block; height: 100%%; background: var(--accent); border-radius: 3px;}
-.step {display: grid; grid-template-columns: 28px 112px minmax(0,1fr); gap: 10px; padding: 10px 0; border-top: 1px solid #efede7;
+.step {display: grid; grid-template-columns: 34px 104px minmax(0,1fr); gap: 10px; padding: 10px 0; border-top: 1px solid #efede7;
   align-items: start; font-size: 13.5px;}
 .step:first-of-type {border-top: 0; padding-top: 2px;}
 .step .n {font-weight: 650; color: var(--ink-3); font-variant-numeric: tabular-nums; padding-top: 2px;}
@@ -563,7 +569,7 @@ table.dt td.go .ms {color: var(--line-strong); font-size: 20px; transition: tran
   margin-top: 1px;}
 /* ---------- blast radius path ---------- */
 .path {display: flex; align-items: stretch; overflow-x: auto; padding: 6px 2px 4px 2px;}
-.hop {flex: 0 0 auto; min-width: 168px; max-width: 220px;}
+.hop {flex: 1 1 0; min-width: 132px;}
 .hop .rel {font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3);
   margin-bottom: 6px;}
 .hop.origin .rel {color: #a12626;}
@@ -572,11 +578,11 @@ table.dt td.go .ms {color: var(--line-strong); font-size: 20px; transition: tran
   box-shadow: 0 0 0 2px #fff;}
 .hop.origin .dot {width: 16px; height: 16px; box-shadow: 0 0 0 3px #fdecec, 0 0 0 4px #f4c4c4;}
 .hop .name {font-weight: 650; font-size: 14px; color: var(--ink); white-space: nowrap;}
-.hop .info {margin: 7px 0 0 22px; font-size: 12px; color: var(--ink-2); line-height: 1.6;}
+.hop .info {margin: 7px 8px 0 22px; font-size: 12px; color: var(--ink-2); line-height: 1.6;}
 .hop .info .t {font-family: var(--font-mono); font-size: 12px; color: var(--ink); font-variant-numeric: tabular-nums;}
 .hop .info .d {color: var(--ink-3); font-size: 11.5px;}
 .hop .ev {margin: 6px 0 0 22px;}
-.link {flex: 1 1 60px; min-width: 70px; position: relative; margin: 0 4px;}
+.link {flex: 0 0 76px; position: relative; margin: 0 8px 0 -14px;}
 .link .ln2 {position: absolute; left: 0; right: 10px; top: 25px; border-top: 2px solid var(--ink-2);}
 .link.prob .ln2 {border-top: 2px dashed var(--ink-3);}
 .link .ah {position: absolute; right: 2px; top: 19px; width: 0; height: 0; border-top: 7px solid transparent;
@@ -619,10 +625,10 @@ table.dt td.go .ms {color: var(--line-strong); font-size: 20px; transition: tran
 .ruler {position: relative; margin: 30px 0 8px 0;}
 .ruler .bands {display: flex; height: 10px; gap: 2px;}
 .ruler .bands > div {height: 100%%; border-radius: 2px;}
-.ruler .marker {position: absolute; top: -24px; transform: translateX(-50%%); text-align: center;}
+.ruler .marker {position: absolute; top: -22px; transform: translateX(-50%%); text-align: center; z-index: 1;}
 .ruler .marker b {display: block; font-size: 11px; font-weight: 700; color: var(--ink); white-space: nowrap;}
-.ruler .marker i {display: block; width: 2px; height: 26px; background: var(--ink); margin: 2px auto 0 auto;}
-.ruler .ticks {position: relative; height: 16px; font-size: 10.5px; color: var(--ink-3);}
+.ruler .marker i {display: block; width: 2px; height: 17px; background: var(--ink); margin: 1px auto 0 auto;}
+.ruler .ticks {position: relative; height: 18px; font-size: 10.5px; color: var(--ink-3); margin-top: 2px;}
 .ruler .ticks span {position: absolute; transform: translateX(-50%%); white-space: nowrap; top: 3px;
   font-variant-numeric: tabular-nums;}
 .ledger {width: 100%%; border-collapse: collapse; font-size: 12.8px; margin-top: 6px;}
@@ -632,7 +638,7 @@ table.dt td.go .ms {color: var(--line-strong); font-size: 20px; transition: tran
 .ledger td.p {text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; white-space: nowrap; padding-left: 8px;}
 .ledger tr.tot td {border-top: 1.5px solid var(--ink); font-weight: 700; color: var(--ink);}
 /* ---------- impact ---------- */
-.imp-sum {font-size: 13.5px; line-height: 1.55; color: var(--ink); margin-bottom: 12px;}
+.imp-sum {font-size: 13.5px; line-height: 1.55; color: var(--ink); margin-bottom: 12px; font-weight: 500;}
 .figs {display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 0; border: 1px solid var(--line);
   border-radius: var(--r-sm); overflow: hidden;}
 .figs > div {padding: 9px 11px; border-left: 1px solid var(--line); min-width: 0;}
@@ -640,7 +646,8 @@ table.dt td.go .ms {color: var(--line-strong); font-size: 20px; transition: tran
 .figs .fv {font-size: 19px; font-weight: 650; color: var(--ink); letter-spacing: -0.01em; white-space: nowrap;}
 .figs .fv small {font-size: 11.5px; color: var(--ink-3); font-weight: 550; letter-spacing: 0;}
 .figs .fl {font-size: 11.5px; color: var(--ink-3); line-height: 1.35;}
-.kv {display: grid; grid-template-columns: 112px minmax(0,1fr); gap: 6px 10px; font-size: 12.8px; margin-top: 12px;}
+.kv {display: grid; grid-template-columns: 104px minmax(0,1fr); gap: 7px 10px; font-size: 12.8px; margin-top: 12px;}
+.kv .v .svc + .muted {margin-left: 2px;}
 .kv .k {color: var(--ink-3);}
 .kv .v {color: var(--ink); min-width: 0; overflow-wrap: anywhere;}
 .bul {margin: 10px 0 0 0; padding-left: 18px; font-size: 12.8px; color: var(--ink-2);}
@@ -727,27 +734,27 @@ def context_bar(meta: dict[str, Any], user: dict[str, Any], scope: str, window: 
     """Top bar on every page: client, scope and window, data status, model mode, signed-in role."""
     if meta.get("clock") == "data":
         status = (f'<span class="status" title="Sample batch; the clock is pinned to the newest event">'
-                  f'<i class="pulse sample"></i>Sample data · pinned {esc(hhmm(meta.get("now")))} UTC</span>')
+                  f'<i class="pulse sample"></i>Sample data · {esc(hhmm(meta.get("now")))} UTC</span>')
     elif meta.get("demo"):
         status = '<span class="status"><i class="pulse live"></i>Live demo · synthetic data</span>'
     else:
         status = '<span class="status"><i class="pulse live"></i>Live · polling sources</span>'
     llm = meta.get("llm") or "none"
-    mode = "Evidence mode · offline" if llm == "none" else f"LLM · {llm}"
+    mode = "Evidence mode" if llm == "none" else f"LLM · {llm}"
     win = f"Last {window // 60} h" if window >= 60 else f"Last {window} min"
     role = ROLE_LABEL.get(user.get("role", ""), str(user.get("role", "")).replace("_", " ").title())
     st.html(
         f'<div class="ctxbar">'
-        f'<span class="grp">{icon("apartment")}<span class="k">Client</span><span class="v">{esc(meta.get("client") or "–")}</span></span>'
+        f'<span class="grp" title="Client">{icon("apartment")}<span class="v">{esc(meta.get("client") or "–")}</span></span>'
         f'<span class="sep"></span>'
-        f'<span class="grp">{icon("filter_alt")}<span class="k">Scope</span><span class="v">{esc(scope)}</span>'
+        f'<span class="grp" title="Scope and time window">{icon("filter_alt")}<span class="v">{esc(scope)}</span>'
         f'<span class="k">·</span><span class="v">{esc(win)}</span></span>'
         f'<span class="sep"></span>{status}'
         f'<span class="spacer"></span>'
         f'<span class="grp" title="How guides are written">{icon("psychology")}<span class="k">{esc(mode)}</span></span>'
         f'<span class="sep"></span>'
         f'<span class="who"><span class="av">{esc(initials(user.get("name", "")))}</span>'
-        f'<span><span class="v">{esc(user.get("name", ""))}</span> <span class="k">· {esc(role)} · read-only</span></span></span>'
+        f'<span><span class="v">{esc(user.get("name", ""))}</span> <span class="k">· {esc(role)}</span></span></span>'
         f'</div>')
 
 
@@ -885,14 +892,15 @@ def log_view(lines: list[dict[str, Any]], refs: dict[str, list[str]] | None = No
         cls = "hit" if is_hit else ("own" if ln.get("own") else "ctx")
         msg = esc(ln.get("message", ""))
         if ln.get("stack"):
-            stack = "\n".join(str(ln["stack"]).splitlines()[:6])
-            msg += f'\n<span class="stack">{esc(stack)}</span>'
+            stack = "".join(f"<span>{esc(x)}</span>" for x in str(ln["stack"]).splitlines()[:5])
+            msg += f'<span class="stack">{stack}</span>'
         tags = "".join(f'<span class="ref">{esc(r)}</span>' for r in refs.get(lid, [])) if is_hit else ""
         lvl = esc(ln.get("level", ""))
         rows.append(
-            f'<div class="ln {cls}" id="{anchor_id(lid)}"><span class="g"><b>{esc(hhmm(ln.get("ts"), True))}</b>{esc(lid)}</span>'
+            f'<div class="ln {cls}" id="{anchor_id(lid)}"><span class="g"><b>{esc(hhmm(ln.get("ts"), True))}</b>{esc(lid)}'
+            f'{f"<span class=refs>{tags}</span>" if tags else ""}</span>'
             f'<span class="lvl lvl-{lvl}">{lvl}</span><span class="s">{svc_label(ln.get("service", ""), colors)}</span>'
-            f'<span class="m">{msg}</span><span class="refs">{tags}</span></div>')
+            f'<span class="m">{msg}</span></div>')
     legend = (f'<span class="lg"><i class="sw" style="background:{T["accent"]}"></i>Cited by the guide '
               f'(labels show which claim)</span><span class="lg"><i class="sw" style="background:{T["line_strong"]}"></i>'
               f'This template</span><span class="lg"><i class="sw" style="background:#fff;border:1px solid {T["line"]}"></i>'
@@ -1040,27 +1048,34 @@ def impact_panel(impact: dict[str, Any] | None, targets: set[str] | None = None)
     biz = impact.get("business") or {}
     if biz:
         tier = biz.get("tier", biz.get("criticality"))
-        kv.append(("Business service", " · ".join(x for x in (esc(biz.get("display_name")), f"tier {tier}" if tier else "",
+        kv.append(("Business service", " · ".join(x for x in (f"<b>{esc(biz.get('display_name'))}</b>" if biz.get("display_name") else "",
+                                                                  f"tier {esc(tier)}" if tier else "",
                                                                   esc(biz.get("owner_team"))) if x)))
-    aff = impact.get("affected_services") or []
-    if aff:
-        kv.append(("Already affected", "".join(
-            f'<div>{svc_label(n)} <span class="muted">{esc(d)}</span></div>' for n, d in map(_svc_item, aff))))
-    risk = impact.get("at_risk_services") or []
-    if risk:
-        kv.append(("At risk next", "".join(
-            f'<div>{svc_label(n)} <span class="muted">{esc(d)}</span></div>' for n, d in map(_svc_item, risk))))
+
+    def svcs(items: list) -> str:
+        out_ = []
+        for x in items:
+            name, detail = _svc_item(x)
+            rel = x.get("relation") if isinstance(x, dict) else ""
+            out_.append(f'<span title="{esc(detail)}" style="white-space:nowrap">{svc_label(name)}'
+                        f'{f" <span class=muted>{esc(rel)}</span>" if rel else ""}</span>')
+        return ", ".join(out_)
+    if impact.get("affected_services"):
+        kv.append(("Already affected", svcs(impact["affected_services"])))
+    if impact.get("at_risk_services"):
+        kv.append(("At risk next", svcs(impact["at_risk_services"])))
     prec = impact.get("precedent") or {}
     if prec:
-        mttr = f" · took {float(prec['minutes_to_resolve']):.0f} min to resolve" if prec.get("minutes_to_resolve") else ""
-        happened = prec.get("what_happened") or prec.get("impact")
-        kv.append(("Precedent", f'{cite_chip(prec.get("incident"))} <b>{esc(prec.get("title"))}</b>'
-                   f'<span class="muted">{esc(mttr)}</span>'
-                   + (f'<div class="muted" style="font-size:12px;margin-top:3px">{esc(happened)}</div>' if happened else "")
-                   + (f'<div style="font-size:12px;margin-top:3px"><b>Fixed by:</b> {esc(prec["resolution"])}</div>'
-                      if prec.get("resolution") else "")))
+        mttr = f"took {float(prec['minutes_to_resolve']):.0f} min to resolve" if prec.get("minutes_to_resolve") else ""
+        happened = prec.get("what_happened") or prec.get("impact") or ""
+        fixed = prec.get("resolution") or ""
+        tip = " ".join(x for x in (happened, f"Fixed by: {fixed}" if fixed else "") if x)
+        kv.append(("Precedent", f'<span title="{esc(tip)}">{cite_chip(prec.get("incident"))} {esc(prec.get("title"))}</span>'
+                   + (f'<div class="muted" style="font-size:12px;margin-top:2px">{esc(mttr)}'
+                      f'{" · fixed by: " + esc(fixed[:120]) + ("…" if len(fixed) > 120 else "") if fixed else ""}</div>'
+                      if mttr or fixed else "")))
     if impact.get("progression"):
-        kv.append(("If it continues", rich(impact["progression"], targets, bare=False)))
+        kv.append(("If it continues", f'<span class="ink2">{rich(impact["progression"], targets, bare=False)}</span>'))
     if kv:
         out.append('<div class="kv">' + "".join(f'<div class="k">{k}</div><div class="v">{v}</div>' for k, v in kv) + "</div>")
     points = [p for p in impact.get("points") or [] if p]
@@ -1097,26 +1112,27 @@ def blast_radius(corr: dict[str, Any] | None, colors: dict[str, str], targets: s
             t = _secs(h.get("first_error"))
             if t is not None and t0 is not None:
                 delta = t - t0
-                dt = "same second" if delta == 0 else f"{'+' if delta > 0 else '−'}{_dur(abs(delta))}"
-            label = "same trace id" if not prob else "probable"
+                dt = "+0 s" if delta == 0 else f"{'+' if delta > 0 else '−'}{_dur(abs(delta))}"
+            label = "trace" if not prob else "probable"
             tip = ("Proven: the same request (trace id) failed in both services" if not prob else
                    "Probable, not proven: errors started close in time along a known dependency")
             parts.append(f'<div class="link{" prob" if prob else ""}" title="{esc(tip)}"><div class="lt0">{esc(dt)}</div>'
                          f'<div class="ln2"></div><div class="ah"></div><div class="lt">{esc(label)}</div></div>')
         rel = h.get("relation") or ("origin" if is_origin else "")
-        rel_txt = {"origin": "Likely origin", "this service": "This service", "caller": "Caller · affected",
-                   "callee": "Callee · affected", "shared trace": "Shared trace"}.get(rel, "Likely origin" if is_origin else "Affected")
+        rel_txt = {"origin": "Likely origin", "this service": "This service", "caller": "Caller",
+                   "callee": "Callee", "shared trace": "Shared trace"}.get(rel, "Likely origin" if is_origin else "Affected")
         if h.get("distance") is not None and not is_origin:
             rel_txt += f" · {h['distance']} hop{'s' if h['distance'] != 1 else ''}"
+
         color = colors.get(svc, T["ink_3"])
-        ev = cites(h.get("evidence") or [], targets) if h.get("evidence") else ""
+        ev = cites((h.get("evidence") or [])[:2], targets) if h.get("evidence") else ""
         top = h.get("top_cluster")
         parts.append(
             f'<div class="hop{" origin" if is_origin else ""}"><div class="rel">{esc(rel_txt)}</div>'
             f'<div class="node"><span class="dot" style="border-color:{color}"></span><span class="name">{esc(svc)}</span></div>'
-            f'<div class="info">{platform_badge(h.get("source_type"))} <span class="t">{esc(h.get("first_error") or "–")}</span>'
-            f' <span class="d">first error</span><br>{num(h.get("errors"))} errors'
-            f'{f" · top <span class=mono>{esc(top)}</span>" if top else ""}</div>'
+            f'<div class="info"><span class="t">{esc(h.get("first_error") or "–")}</span> <span class="d">first error</span>'
+            f'<br>{platform_badge(h.get("source_type"))} {num(h.get("errors"))} errors'
+            f'{f"<br><span class=d>top</span> <span class=mono>{esc(top)}</span>" if top else ""}</div>'
             f'{f"<div class=ev>{ev}</div>" if ev else ""}</div>')
     note = corr.get("note")
     if not note:
@@ -1241,14 +1257,14 @@ def error_rate_chart(timeline: dict[str, Any], colors: dict[str, str], height: i
                                          fontSize=11).encode(x=_x(), y=alt.value(0), text="label:N")
         layers = [rule, text] + layers
     return (alt.layer(*layers).properties(height=height, padding={"left": 4, "right": 110, "top": 4, "bottom": 2})
-            .configure_view(strokeWidth=0).configure(font="Inter"))
+            .configure_view(strokeWidth=0).configure(font="Inter", background=T["surface"]))
 
 
 def release_chart(timeline: dict[str, Any], service: str, deploy_time: str, version: str, color: str,
                   rate_before: float | None, rate_after: float | None, after_minutes: float = 15,
                   compare_minutes: int = 15, height: int = 170) -> alt.LayerChart | None:
     """Before/after view for one deployment: the service's errors per minute around the deploy, the two
-    comparison windows as neutral bands and their average rates as labelled reference lines."""
+    comparison windows as neutral bands titled with their average rates, shown as dashed reference lines."""
     pts, _ = _complete_minutes(timeline)
     if pts.empty:
         return None
@@ -1262,8 +1278,13 @@ def release_chart(timeline: dict[str, Any], service: str, deploy_time: str, vers
         return None
     top = _nice_top(max(float(pts["errors"].max()), float(rate_after or 0), float(rate_before or 0), 1.0))
     dom = [lo.isoformat(), hi.isoformat()]
-    bands = pd.DataFrame([{"start": b0, "end": dt, "label": f"Before · {compare_minutes} min"},
-                          {"start": dt, "end": a1, "label": f"After · {after_minutes:g} min"}])
+    def _avg(v: float | None) -> str:
+        return f" · avg {float(v):.1f}/min" if v is not None else ""
+
+    # The average rates are named in the band titles; the dashed rules show them on the plot without
+    # text sitting on top of the line.
+    bands = pd.DataFrame([{"start": b0, "end": dt, "label": f"Before · {compare_minutes} min{_avg(rate_before)}"},
+                          {"start": dt, "end": a1, "label": f"After · {after_minutes:g} min{_avg(rate_after)}"}])
     band_rect = alt.Chart(bands).mark_rect(color=WASH, opacity=1).encode(
         x=alt.X("start:T", scale=alt.Scale(type="utc", domain=dom), axis=None), x2="end:T")
     band_txt = alt.Chart(bands).mark_text(align="left", baseline="top", dx=6, dy=4, fontSize=10.5, font="Inter",
@@ -1277,20 +1298,16 @@ def release_chart(timeline: dict[str, Any], service: str, deploy_time: str, vers
         x=_x(domain=dom), y=y, tooltip=[alt.Tooltip("time:T", title="Minute (UTC)", format="%H:%M", formatType="utc"),
                                         alt.Tooltip("errors:Q", title="Errors", format=",d")])
     refs = []
-    for (s, e, v, name) in ((b0, dt, rate_before, "avg before"), (dt, a1, rate_after, "avg after")):
-        if v is None:
-            continue
-        refs.append({"start": s, "end": e, "errors": float(v), "label": f"{name} {float(v):.1f}/min"})
+    for (s, e, v) in ((b0, dt, rate_before), (dt, a1, rate_after)):
+        if v is not None:
+            refs.append({"start": s, "end": e, "errors": float(v)})
     layers = [band_rect, band_txt, line]
     if refs:
         rdf = pd.DataFrame(refs)
         layers.append(alt.Chart(rdf).mark_rule(strokeDash=[6, 4], strokeWidth=1.5, color=INK_SECONDARY).encode(
             x=alt.X("start:T", scale=alt.Scale(type="utc", domain=dom)), x2="end:T",
-            y=alt.Y("errors:Q", scale=alt.Scale(domain=[0, top], nice=False))))
-        layers.append(alt.Chart(rdf).mark_text(align="right", baseline="bottom", dx=-4, dy=-3, fontSize=10.5,
-                                               font="Inter", color=INK).encode(
-            x=alt.X("end:T", scale=alt.Scale(type="utc", domain=dom)),
-            y=alt.Y("errors:Q", scale=alt.Scale(domain=[0, top], nice=False)), text="label:N"))
+            y=alt.Y("errors:Q", scale=alt.Scale(domain=[0, top], nice=False)),
+            tooltip=[alt.Tooltip("errors:Q", title="Average errors / min", format=".1f")]))
     dep = pd.DataFrame([{"time": dt, "label": f"{version} deployed {dt:%H:%M}"}])
     layers.append(alt.Chart(dep).mark_rule(color=INK, strokeWidth=1.5).encode(x=_x(domain=dom)))
     layers.append(alt.Chart(dep).mark_text(align="left", baseline="bottom", dx=5, fontSize=11, font="Inter",
@@ -1298,7 +1315,7 @@ def release_chart(timeline: dict[str, Any], service: str, deploy_time: str, vers
         x=_x(domain=dom), y=alt.value(height - 26), text="label:N"))
     layers.append(hit)
     return (alt.layer(*layers).properties(height=height, padding={"left": 4, "right": 8, "top": 2, "bottom": 2})
-            .configure_view(strokeWidth=0).configure(font="Inter"))
+            .configure_view(strokeWidth=0).configure(font="Inter", background=T["surface"]))
 
 
 def bar_chart(df: pd.DataFrame, x: str, y: str, title_x: str, height: int | None = None,
@@ -1318,4 +1335,4 @@ def bar_chart(df: pd.DataFrame, x: str, y: str, title_x: str, height: int | None
     bars = base.mark_bar(color=SERIES[0], cornerRadiusEnd=4, size=16)
     text = base.mark_text(align="left", dx=5, color=INK, fontSize=11.5, font="Inter").encode(
         text=alt.Text(f"{x}:Q", format=fmt))
-    return (bars + text).properties(height=height).configure_view(strokeWidth=0).configure(font="Inter")
+    return (bars + text).properties(height=height).configure_view(strokeWidth=0).configure(font="Inter", background=T["surface"])

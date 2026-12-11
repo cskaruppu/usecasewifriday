@@ -6,6 +6,8 @@
 [server]
 headless = true
 enableStaticServing = true
+# Matches the API's interactive upload limit (25 MB per file).
+maxUploadSize = 25
 
 [client]
 toolbarMode = "minimal"

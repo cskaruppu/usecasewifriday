@@ -28,6 +28,8 @@ from error_log_analyzer.agent.llm import LLMClient
 from error_log_analyzer.config import Settings
 from error_log_analyzer.connectors.base import LogSource
 from error_log_analyzer.connectors.registry import build_source
+from error_log_analyzer.incident_graph import build_incident_graph
+from error_log_analyzer.ops.workspace import novelty, route, workspace_extras
 from error_log_analyzer.knowledge.registry import build_providers
 from error_log_analyzer.models import (CATEGORIES, LEVEL_RANK, AppMeta, Deployment, Incident, KBArticle, LogEvent, LogQuery,
                             ResolutionGuide, utcnow)
@@ -89,6 +91,15 @@ _WARN_PROGRESSION = {
 def first_sentence(text: str, limit: int = 220) -> str:
     text = re.sub(r"\s+", " ", text or "").strip()
     return re.split(r"(?<=[.!?])\s", text)[0].rstrip(".")[:limit]
+
+
+def _guide_or_none(row: dict[str, Any] | None) -> ResolutionGuide | None:
+    if not row or not row.get("json"):
+        return None
+    try:
+        return ResolutionGuide.model_validate_json(row["json"])
+    except ValueError:
+        return None
 
 
 class Engine:
@@ -173,6 +184,35 @@ class Engine:
     # ingestion
     # ------------------------------------------------------------------
 
+    # -- client (tenant) and cloud of each event ------------------------------
+
+    def event_dims(self, ev: LogEvent) -> tuple[str, str]:
+        """(client, cloud): from the event's own fields, else its source's config, else the CMDB."""
+        attrs = ev.attributes or {}
+        src = next((e for e in self.settings.sources if (e.get("name") or e.get("type")) == ev.source), {})
+        app = self.apps.get(ev.service)
+        client = (attrs.get("client") or attrs.get("tenant") or src.get("client") or (app.client if app else ""))
+        cloud = attrs.get("cloud") or attrs.get("cloud.provider") or src.get("cloud") or (app.cloud if app else "")
+        return str(client or ""), str(cloud or "")
+
+    def service_client(self, service: str) -> str:
+        app = self.apps.get(service)
+        if app and app.client:
+            return app.client
+        return self.store.scalar("SELECT tenant FROM events WHERE service = ? AND tenant IS NOT NULL "
+                                 "ORDER BY ts DESC LIMIT 1", (service,), default="") or ""
+
+    def scope_services(self, tenants: tuple[str, ...] | list[str] | None) -> set[str] | None:
+        """Services a user limited to ``tenants`` may see; None means no limit."""
+        if not tenants or "*" in tenants:
+            return None
+        allowed = set(tenants)
+        out = {s for s, a in self.apps.items() if a.client in allowed}
+        rows = self.store.query("SELECT DISTINCT service, tenant FROM events WHERE tenant IS NOT NULL")
+        out |= {r["service"] for r in rows if r["tenant"] in allowed and not (
+            r["service"] in self.apps and self.apps[r["service"]].client and self.apps[r["service"]].client not in allowed)}
+        return out
+
     def ingest(self, events: list[LogEvent], ingest_id: str | None = None, queue_guides: bool = True,
                guide_delay: float | None = None) -> IngestResult:
         res = IngestResult(ingest_id or uuid.uuid4().hex[:12])
@@ -225,7 +265,7 @@ class Engine:
                     minute_counts[(cluster_id, int(to_epoch(ev.timestamp) // 60))] += 1
                 rows.append((ev, cluster_id, finding.flagged))
             res.timings["mask_cluster_s"] = round(time.perf_counter() - t0, 3)
-            self.store.insert_events(rows, res.ingest_id)
+            self.store.insert_events(rows, res.ingest_id, dims=self.event_dims)
             self._upsert_clusters(touched)
             self.store.executemany(
                 "INSERT INTO cluster_minutes(cluster_id, minute, count) VALUES (?,?,?) "
@@ -662,13 +702,18 @@ class Engine:
                            note=f"{shared} of {len(traces)} sampled requests (the first and the latest) failed in "
                                 f"more than one service.")
 
-    def _dependency_neighbours(self, service: str, depth: int = 2) -> tuple[dict[str, int], dict[str, int]]:
-        """Callers and callees of a service from the CMDB / application catalogue, with their distance."""
-        calls: dict[str, set[str]] = defaultdict(set)  # caller -> callees
+    def call_map(self) -> dict[str, set[str]]:
+        """caller -> callees, from the CMDB / application catalogue (both upstream and downstream lists)."""
+        calls: dict[str, set[str]] = defaultdict(set)
         for a in self.apps.values():
             calls[a.service].update(a.downstream)
             for up in a.upstream:
                 calls[up].add(a.service)
+        return dict(calls)
+
+    def _dependency_neighbours(self, service: str, depth: int = 2) -> tuple[dict[str, int], dict[str, int]]:
+        """Callers and callees of a service from the CMDB / application catalogue, with their distance."""
+        calls = self.call_map()
         called_by: dict[str, set[str]] = defaultdict(set)
         for caller, callees in calls.items():
             for callee in callees:
@@ -835,17 +880,20 @@ class Engine:
 
         failing_now = [{"service": h["service"], "relation": h.get("relation"), "platform": h.get("source_type"),
                         "errors": h.get("errors")} for h in corr.hops if h["service"] != service]
-        seen = {service} | {h["service"] for h in corr.hops}
-        callers, _ = self._dependency_neighbours(corr.origin or service)
-        own_callers, _ = self._dependency_neighbours(service)
-        at_risk = []
-        for svc, dist in sorted({**callers, **own_callers}.items(), key=lambda kv: kv[1]):
-            if svc not in seen:
+        # at risk: services that call into a failing service (up to two hops away) but are not failing yet
+        failing_set = {service} | {h["service"] for h in corr.hops}
+        calls = self.call_map()
+        at_risk, seen, frontier = [], set(failing_set), set(failing_set)
+        for dist in (1, 2):
+            nxt = set()
+            for svc in sorted({a for a, cs in calls.items() if cs & frontier} - seen):
                 meta = self.apps.get(svc)
-                at_risk.append({"service": svc, "distance": dist,
-                                "tier": meta.criticality if meta else None,
-                                "why": f"calls {self._calls_into(svc, seen)}"})
-                seen.add(svc)
+                via = sorted(calls[svc] & frontier)
+                at_risk.append({"service": svc, "distance": dist, "tier": meta.criticality if meta else None,
+                                "why": f"calls {', '.join(via)}"})
+                nxt.add(svc)
+            seen |= nxt
+            frontier = nxt
 
         business = None
         if app:
@@ -905,17 +953,6 @@ class Engine:
                 "label": noun, "first_seen": from_epoch(start).isoformat(), "duration_minutes": duration,
                 "projected_next_hour": projected, "affected_services": failing_now, "at_risk_services": at_risk,
                 "business": business, "precedent": precedent, "progression": progression, "points": points}
-
-    def _calls_into(self, svc: str, targets: set[str]) -> str:
-        """Which of the failing services a caller depends on (directly or through one hop)."""
-        calls = set(self.apps[svc].downstream) if svc in self.apps else set()
-        calls |= {a.service for a in self.apps.values() if svc in a.upstream}
-        direct = sorted(calls & targets)
-        return ", ".join(direct) if direct else "a failing service through another hop"
-
-    # ------------------------------------------------------------------
-    # polling
-    # ------------------------------------------------------------------
 
     def poll_once(self) -> dict[str, int]:
         counts = {}
@@ -1034,7 +1071,7 @@ class Engine:
                                   f"AND minute >= ?", [*ids, int(start // 60)]):
             minutes[m["cluster_id"]][m["minute"]] = m["count"]
         guides = {g["cluster_id"]: g for g in self.store.query(
-            f"SELECT cluster_id, score, band, generated_by, MAX(created) AS created FROM guides "
+            f"SELECT cluster_id, score, band, generated_by, json, MAX(created) AS created FROM guides "
             f"WHERE cluster_id IN ({','.join('?' * len(ids))}) GROUP BY cluster_id", ids)}
         buckets = 12
         width = window_minutes / buckets
@@ -1060,6 +1097,9 @@ class Engine:
                 "guide": self.guide_status(g["band"] if g else None), "injection": bool(r["injection"]),
                 "platforms": sorted({s.split(":")[0] for s in json.loads(r["sources"] or "[]")}),
                 "owner_team": self.apps[r["service"]].owner_team if r["service"] in self.apps else None,
+                "client": self.apps[r["service"]].client if r["service"] in self.apps else "",
+                "queue": route(self, r["service"], g["band"] if g else None)["queue"],
+                "novelty": novelty(self, r, _guide_or_none(g), is_new)["status"],
             })
         return out
 
@@ -1166,7 +1206,7 @@ class Engine:
             cited.update(s.source for s in guide.resolution_steps if s.source)
             cited.update(re.findall(r"log:\d+", guide.probable_root_cause or ""))
         lines = sorted(pack.samples + pack.neighbours, key=lambda ln: ln.ts)
-        return {
+        detail = {
             "cluster": {k: v for k, v in c.items() if k not in ("versions", "envs", "sources")},
             "severity": sev,
             "severity_detail": pack.severity_detail,
@@ -1183,6 +1223,8 @@ class Engine:
             "new_since_deploy": pack.new_since_deploy,
             "deployment": pack.deployment.model_dump(mode="json") if pack.deployment else None,
             "app": pack.app.model_dump() if pack.app else None,
+            "graph": build_incident_graph(self, pack, sev, {s.source for s in guide.resolution_steps if s.source}
+                                          if guide else None),
             "correlation": {"origin": pack.correlation.origin, "traces": pack.correlation.traces,
                             "platforms": pack.correlation.platforms, "hops": pack.correlation.hops,
                             "method": pack.correlation.method, "note": pack.correlation.note},
@@ -1199,6 +1241,9 @@ class Engine:
             "feedback": self.store.query("SELECT user, action, category, note, ts FROM feedback WHERE cluster_id = ? "
                                          "ORDER BY ts DESC LIMIT 10", (cluster_id,)),
         }
+        # SLA risk, routing, novelty, Kubernetes context, deep links, deployment marker, similar-incident summary
+        detail.update(workspace_extras(self, detail, guide, pack.deployment))
+        return detail
 
     # -- feedback and learning ---------------------------------------------
 

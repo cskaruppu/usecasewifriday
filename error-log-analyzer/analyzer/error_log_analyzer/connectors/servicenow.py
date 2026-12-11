@@ -250,13 +250,19 @@ def _display(value: Any) -> str:
 # ---------------------------------------------------------------------------
 
 
+def instance_url(value: Any) -> str:
+    """``dev12345`` / ``dev12345.service-now.com`` / a full URL -> ``https://dev12345.service-now.com``."""
+    instance = str(value or "").strip().rstrip("/")
+    if instance and not re.match(r"^https?://", instance, re.I):
+        instance = f"https://{instance}" + ("" if "." in instance else ".service-now.com")
+    return instance
+
+
 class ServiceNowClient:
     """Read-only Table API client (GET only)."""
 
     def __init__(self, config: dict[str, Any]):
-        instance = str(config.get("instance") or config.get("url") or "").strip().rstrip("/")
-        if instance and not re.match(r"^https?://", instance, re.I):
-            instance = f"https://{instance}" + ("" if "." in instance else ".service-now.com")
+        instance = instance_url(config.get("instance") or config.get("url"))
         self.instance = instance
         headers, auth = auth_from_config(config)
         self.http = HttpSession(config, product="ServiceNow", base_url=instance, headers=headers, auth=auth,

@@ -187,3 +187,10 @@ def test_llm_rationale_keeps_only_cited_reasons(settings):
                                42]}
     g = _normalise_draft(draft, pack, sev, "test-model", valid)
     assert g.fix_rationale == ["The signature matches the pool article [KB-9001]."]
+
+
+def test_runbook_is_not_offered_as_a_cause(settings):
+    e = _engine(settings, demo_lines())
+    g = e.cluster_detail(_cluster(e, "payments-api", "HikariPool")["cluster_id"])["guide"]
+    assert all(h["evidence"] != ["RB-9007"] for h in g["hypotheses"])
+    assert any(s["source"] == "RB-9007" for s in g["resolution_steps"])  # still cited where it belongs

@@ -12,13 +12,17 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from error_log_analyzer import PRODUCT_NAME, __version__
 from error_log_analyzer.agent.ask import AskAgent
-from error_log_analyzer.api.auth import ROLES, Auth, User, current_user, require
+from error_log_analyzer.api.auth import PERSONAS, ROLES, Auth, User, current_user, require
+from error_log_analyzer.api.routes_integrations import register_integration_routes
+from error_log_analyzer.api.routes_ops import register_ops_routes
 from error_log_analyzer.config import Settings, load_settings
 from error_log_analyzer.engine import Engine
+from error_log_analyzer.incident_graph import to_cypher
 from error_log_analyzer.models import CATEGORIES
 
 log = logging.getLogger("error_log_analyzer.api")
@@ -107,7 +111,8 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
     @app.get("/me")
     def me(user: User = Depends(current_user)) -> dict[str, Any]:
         return {"username": user.username, "role": user.role, "name": user.display_name,
-                "permissions": user.permissions}
+                "permissions": user.permissions, "tenants": list(user.tenants), "persona": user.persona,
+                "persona_info": PERSONAS[user.persona], "personas": PERSONAS}
 
     @app.get("/meta")
     def meta(request: Request, user: User = Depends(require("view"))) -> dict[str, Any]:
@@ -149,6 +154,16 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
                 h.pop("evidence", None)
         audit(request, user, "view_cluster", {"cluster_id": cluster_id}, len(d["lines"]))
         return d
+
+    @app.get("/clusters/{cluster_id}/graph.cypher", response_class=PlainTextResponse)
+    def cluster_cypher(cluster_id: str, request: Request, user: User = Depends(require("view"))) -> str:
+        """The incident graph as Cypher, to load into Neo4j."""
+        try:
+            d = eng(request).cluster_detail(cluster_id, ensure_guide=False)
+        except KeyError as exc:
+            raise not_found(exc) from exc
+        audit(request, user, "export_graph", {"cluster_id": cluster_id}, len(d["graph"]["nodes"]))
+        return to_cypher(d["graph"])
 
     @app.post("/clusters/{cluster_id}/guide")
     def regenerate(cluster_id: str, request: Request, user: User = Depends(require("analyze"))) -> dict[str, Any]:
@@ -283,6 +298,10 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
         out = demo(request, "POST", "/inject", body.model_dump(exclude_none=True))
         audit(request, user, "demo_inject", {"scenario": body.scenario})
         return out
+
+    # feature routes live in their own modules
+    register_ops_routes(app, eng=eng, audit=audit, not_found=not_found)
+    register_integration_routes(app, eng=eng, audit=audit, not_found=not_found)
 
     return app
 

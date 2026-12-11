@@ -1,10 +1,33 @@
 import streamlit as st
 
 from error_log_analyzer.ui import client
-from error_log_analyzer.ui.components import (BANDS, band_chip, blast_radius, card, chip, cite_chip, cited_ids, cites,
-                                              confidence_meter, empty_state, esc, hhmm, icon, impact_panel, log_view,
-                                              notice, num, page_header, platform_badge, rich, service_colors,
-                                              severity_explainer, sev_chip, show, trend_chip)
+from error_log_analyzer.ui.components import (
+    BANDS,
+    band_chip,
+    blast_radius,
+    card,
+    chip,
+    cite_chip,
+    cited_ids,
+    cites,
+    confidence_meter,
+    empty_state,
+    esc,
+    hhmm,
+    icon,
+    impact_panel,
+    log_view,
+    notice,
+    num,
+    page_header,
+    platform_badge,
+    rich,
+    service_colors,
+    sev_chip,
+    severity_explainer,
+    show,
+    trend_chip,
+)
 
 meta = st.session_state["meta"]
 colors = service_colors(meta["services"])
@@ -143,7 +166,8 @@ if imp_html:
     strip.append(card(imp_html, "If not fixed", ic="hourglass_bottom", right=trend_chip(impact.get("trend"))))
 strip.append(card(confidence_meter(conf), "Confidence", ic="verified",
                   sub=f"weakest: {esc(conf.get('weakest') or '–')}"))
-st.html(f'<div style="display:grid;grid-template-columns:repeat({len(strip)},minmax(0,1fr));gap:14px;'
+cols_css = {3: "1fr 1.3fr 1fr", 2: "1fr 1fr", 1: "1fr"}[len(strip)]
+st.html(f'<div style="display:grid;grid-template-columns:{cols_css};gap:14px;'
         f'align-items:stretch;margin:6px 0 2px 0" class="strip">{"".join(strip)}</div>'
         '<style>.strip > .card {height: 100%; box-sizing: border-box;}</style>')
 
@@ -168,10 +192,9 @@ with main:
 
     reasons = g.get("fix_rationale") or []
     if reasons:
-        items = "".join(f'<li><span><span class="ref" style="margin-right:6px">F{i}</span>'
-                        f'{rich(r, targets, bare=False)}</span></li>' for i, r in enumerate(reasons, 1))
-        show(card(f'<ol class="reasons">{items}</ol>', "Why this fix", ic="lightbulb",
-                  sub="each reason cites the evidence behind it"))
+        items = "".join(f'<div class="claim" style="grid-template-columns:34px minmax(0,1fr)"><span class="lbl alt">F{i}</span>'
+                        f'<div class="txt">{rich(r, targets, bare=False)}</div></div>' for i, r in enumerate(reasons, 1))
+        show(card(items, "Why this fix", ic="lightbulb", sub="each reason cites the evidence behind it"))
 
     hyps = g.get("hypotheses") or []
     if hyps:
@@ -186,41 +209,6 @@ with main:
                 f'<div class="lik">Likelihood <b>{lk:.0%}</b><div class="bar"><i style="width:{lk * 100:.0f}%"></i></div></div></div>')
         show(card("".join(rows_h), "Hypotheses" if not low else "Hypotheses to test", ic="psychology_alt",
                   sub="ranked; chips link to the cited log lines"))
-
-    steps = g.get("resolution_steps") or []
-    if steps:
-        srows = []
-        for i, s in enumerate(steps, 1):
-            if s.get("type") == "change":
-                kind = '<span class="chip" style="background:#1b1a17;border-color:#1b1a17;color:#fff">' \
-                       f'{icon("construction")}<span>Change</span></span>'
-            else:
-                kind = chip("Read-only check", "outline", "search")
-            src = cites([s.get("source")], targets) if s.get("source") else ""
-            srows.append(f'<div class="step"><span class="n">S{i}</span><span>{kind}</span>'
-                         f'<span class="a">{rich(s.get("action"), targets)} {src}</span></div>')
-        n_change = sum(1 for s in steps if s.get("type") == "change")
-        verify = (f'<div class="verify">{icon("task_alt")}<div><b>Verify</b> · {rich(g["verification"], targets)}</div></div>'
-                  if g.get("verification") else "")
-        show(card("".join(srows) + verify, "Resolution steps" if not low else "Suggested diagnostics", ic="checklist",
-                  sub=f"{len(steps) - n_change} read-only checks · {n_change} change steps",
-                  right=chip("Advice only · nothing is executed", "neutral", "visibility")))
-    elif g.get("verification"):
-        show(card(f'<div class="verify">{icon("task_alt")}<div><b>Verify</b> · {rich(g["verification"], targets)}</div></div>',
-                  "Verification", ic="task_alt"))
-
-    if lines:
-        st.html(f'<div class="card-h" style="margin:16px 0 8px 0"><span class="t" style="font-size:15.5px">'
-                f'{icon("receipt_long")}Evidence in the log</span><span class="s">labels in the margin name the claim that '
-                f'cites the line: RC root cause · H hypothesis · F why this fix · S step · BR blast radius</span></div>')
-        log_view(lines, refs, colors)
-        if not client.can("view_raw"):
-            st.caption("Your role sees this template's own lines only; surrounding context lines need an engineer role.")
-
-    if low and g.get("handoff_note"):
-        st.html(f'<div class="card-h" style="margin:16px 0 8px 0"><span class="t" style="font-size:15.5px">'
-                f'{icon("outgoing_mail")}Developer handoff note</span></div>')
-        st.code(g["handoff_note"], language=None, wrap_lines=True)
 
 with side:
     incs = d.get("incidents") or []
@@ -279,6 +267,42 @@ with side:
             items.append(f'<div style="display:flex;gap:8px;align-items:center;padding:4px 0;font-size:12.5px">'
                          f'{chip(lab, tone, ic)}<span>{esc(f.get("user"))}{extra}</span></div>')
         show(card("".join(items), "Feedback", ic="forum"))
+
+steps = g.get("resolution_steps") or []
+if steps:
+    srows = []
+    for i, s in enumerate(steps, 1):
+        if s.get("type") == "change":
+            kind = '<span class="chip" style="background:#1b1a17;border-color:#1b1a17;color:#fff">' \
+                   f'{icon("construction")}<span>Change</span></span>'
+        else:
+            kind = chip("Read-only", "outline", "search")
+        src = cites([s.get("source")], targets) if s.get("source") else ""
+        srows.append(f'<div class="step"><span class="n">S{i}</span><span>{kind}</span>'
+                     f'<span class="a">{rich(s.get("action"), targets)} {src}</span></div>')
+    n_change = sum(1 for s in steps if s.get("type") == "change")
+    verify = (f'<div class="verify">{icon("task_alt")}<div><b>Verify</b> · {rich(g["verification"], targets)}</div></div>'
+              if g.get("verification") else "")
+    show(card("".join(srows) + verify, "Resolution steps" if not low else "Suggested diagnostics", ic="checklist",
+              sub=f"{len(steps) - n_change} read-only checks · {n_change} change steps",
+              right=chip("Advice only · nothing is executed", "neutral", "visibility")))
+elif g.get("verification"):
+    show(card(f'<div class="verify">{icon("task_alt")}<div><b>Verify</b> · {rich(g["verification"], targets)}</div></div>',
+              "Verification", ic="task_alt"))
+
+if lines:
+    st.html(f'<div class="card-h" style="margin:16px 0 8px 0"><span class="t" style="font-size:15.5px">'
+            f'{icon("receipt_long")}Evidence in the log</span><span class="s">labels in the margin name the claim that '
+            f'cites the line: RC root cause · H hypothesis · F why this fix · S step · BR blast radius</span></div>')
+    log_view(lines, refs, colors)
+    if not client.can("view_raw"):
+        st.caption("Your role sees this template's own lines only; surrounding context lines need an engineer role.")
+
+if low and g.get("handoff_note"):
+    st.html(f'<div class="card-h" style="margin:16px 0 8px 0"><span class="t" style="font-size:15.5px">'
+            f'{icon("outgoing_mail")}Developer handoff note</span></div>')
+    st.code(g["handoff_note"], language=None, wrap_lines=True)
+
 
 st.caption("Read-only platform: the analyzer never runs these steps. Change steps go through your normal change process. "
            f"Bands: {', '.join(f'{v[2]} ({k})' for k, v in BANDS.items())}.")

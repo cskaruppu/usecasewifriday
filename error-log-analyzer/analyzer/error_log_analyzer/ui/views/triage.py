@@ -1,9 +1,26 @@
 import streamlit as st
 
 from error_log_analyzer.ui import client
-from error_log_analyzer.ui.components import (GUIDE_STATUS, PLATFORM_LABEL, band_chip, card, empty_state, error_rate_chart,
-                                              esc, hhmm, icon, kpis, mini_meter, notice, num, page_header,
-                                              platform_badge, service_colors, sev_chip, sparkline, svc_label, table)
+from error_log_analyzer.ui.components import (
+    GUIDE_STATUS,
+    PLATFORM_LABEL,
+    band_chip,
+    empty_state,
+    error_rate_chart,
+    esc,
+    hhmm,
+    icon,
+    kpis,
+    notice,
+    num,
+    page_header,
+    platform_badge,
+    service_colors,
+    sev_chip,
+    sparkline,
+    svc_label,
+    table,
+)
 
 meta = st.session_state["meta"]
 svc = None if st.session_state.get("service", "All applications") == "All applications" else st.session_state["service"]
@@ -60,11 +77,11 @@ def board() -> None:
         {"label": "Active templates", "icon": "category", "value": num(active),
          "context": "distinct WARN+ templates", "help": "Distinct WARN+ error templates in the window"},
         {"label": "New since deploy", "icon": "new_releases", "value": num(ov.get("new_since_deploy")),
-         "context": "first seen with the current version", "attn": bool(ov.get("new_since_deploy"))},
+         "context": "first seen after a deploy", "attn": bool(ov.get("new_since_deploy"))},
         {"label": "Guides ready", "icon": "verified", "value": num(ov.get("high_confidence")),
-         "unit": f"/ {active}" if active else None, "context": "high confidence, ready to act on"},
+         "unit": f"/ {active}" if active else None, "context": "high confidence"},
         {"label": "Escalations", "icon": "outgoing_mail", "value": num(ov.get("escalations")),
-         "context": "low confidence, sent to the owner team",
+         "context": "sent to owner teams",
          "help": "Guides with low confidence go to the owner team with a handoff note"},
     ])
 
@@ -98,7 +115,7 @@ def board() -> None:
         empty_state("filter_alt_off", "No templates match these filters", "Clear a filter to see more.")
         return
     cols = [("Severity", "nowrap"), ("Template", ""), ("Events", "num"), ("Trend", "nowrap"), ("First seen", "num"),
-            ("Category", "nowrap"), ("Confidence", "nowrap"), ("Read from", "nowrap")]
+            ("Category", "wrap"), ("Confidence", "nowrap"), ("Read from", "nowrap")]
     out = []
     for r in view:
         new = (f' <span class="tag" title="First seen with {esc(r.get("deploy_version") or "the new version")}">New</span>'
@@ -116,7 +133,7 @@ def board() -> None:
             "Trend": sparkline(r.get("trend") or []),
             "First seen": f'{esc(hhmm(r.get("first_seen")))}{new}',
             "Category": esc(r.get("category") or "Unclassified"),
-            "Confidence": (f'{mini_meter(r.get("confidence"))}{band_chip(r.get("band"), r.get("confidence"), short=True)}'
+            "Confidence": (band_chip(r.get("band"), r.get("confidence"), short=True)
                            if r.get("confidence") is not None else band_chip(band)),
             "Read from": " ".join(platform_badge(p) for p in r.get("platforms") or []),
         })

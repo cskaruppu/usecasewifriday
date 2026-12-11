@@ -1,25 +1,48 @@
 from pathlib import Path
 
-import pandas as pd
 import streamlit as st
 
 from error_log_analyzer.ui import client
+from error_log_analyzer.ui.components import (
+    band_chip,
+    chip,
+    esc,
+    kpis,
+    num,
+    page_header,
+    service_colors,
+    sev_chip,
+    svc_label,
+    table,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 SAMPLES = ROOT / "data" / "sample_logs"
+meta = st.session_state["meta"]
+colors = service_colors(meta["services"])
 
-st.title("Upload and analyze")
-st.caption("Drop log files from any system (JSON, logfmt, syslog, log4j/Logback, Python logging or plain text). "
-           "Format is detected, stack traces are joined, PII is masked before anything is stored or sent to a model.")
+page_header("Upload and analyze", "Drop log files from any system: JSON, logfmt, syslog, log4j/Logback, Python logging "
+                                  "or plain text. The format is detected, stack traces are joined, and personal data is "
+                                  "masked before anything is stored or sent to a model.")
 
-files = st.file_uploader("Log files", accept_multiple_files=True,
-                         type=["log", "txt", "json", "jsonl", "ndjson", "out", "err"])
-c1, c2 = st.columns([2, 1], vertical_alignment="bottom")
-service = c1.text_input("Application name (optional)", placeholder="Taken from the log lines or the file name")
-samples = sorted(p for p in SAMPLES.glob("*") if p.is_file()) if SAMPLES.exists() else []
-use_sample = c2.selectbox("…or try a sample file", ["—"] + [p.name for p in samples]) if samples else "—"
+with st.container(key="card_upload"):
+    left, right = st.columns([1.6, 1], gap="large", vertical_alignment="top")
+    with left:
+        files = st.file_uploader("Log files", accept_multiple_files=True,
+                                 type=["log", "txt", "json", "jsonl", "ndjson", "out", "err"],
+                                 help="Up to 25 MB per file for an interactive upload")
+    with right:
+        service = st.text_input("Application name (optional)", placeholder="Taken from the log lines or the file name")
+        samples = sorted(p for p in SAMPLES.glob("*") if p.is_file()) if SAMPLES.exists() else []
+        use_sample = st.selectbox("…or try a sample file", ["—"] + [p.name for p in samples]) if samples else "—"
+        go = st.button("Analyze", type="primary", icon=":material/play_arrow:", width="stretch",
+                       disabled=not files and use_sample == "—")
+    st.html('<div class="chips" style="margin-top:2px">'
+            + "".join(chip(t, "outline", i) for t, i in (("Format auto-detected", "auto_awesome"),
+                                                         ("Stack traces joined", "segment"),
+                                                         ("PII masked before storage", "shield"),
+                                                         ("Nothing is sent to a log platform", "cloud_off"))) + "</div>")
 
-go = st.button("Analyze", type="primary", icon=":material/play_arrow:", disabled=not files and use_sample == "—")
 if go:
     inputs = [(f.name, f.getvalue().decode("utf-8", errors="replace")) for f in files or []]
     if use_sample != "—":
@@ -34,43 +57,49 @@ if go:
     st.session_state["upload_results"] = results
 
 for out in st.session_state.get("upload_results", []):
-    with st.container(border=True):
-        st.markdown(f"#### {out['filename']}")
-        m = st.columns(6)
-        m[0].metric("Lines", f"{out['lines']:,}", border=True)
-        m[1].metric("Events", f"{out['events']:,}", border=True, help="After joining multi-line stack traces")
-        m[2].metric("Format", out["format"], border=True)
-        m[3].metric("WARN+ analyzed", f"{out['analyzed']:,}", border=True)
-        m[4].metric("Error templates", out["templates"], border=True, help=f"{out['new_templates']} not seen before")
-        m[5].metric("Values masked", sum(out["masked"].values()), border=True)
-        notes = []
-        if out["masked"]:
-            notes.append("Masked: " + ", ".join(f"{n} {k.lower().replace('_', ' ')}" for k, n in out["masked"].items()))
-        if out["multiline_joined"]:
-            notes.append(f"{out['multiline_joined']} stack traces joined")
-        if out["deployments"]:
-            notes.append("Deployments detected: " + ", ".join(f"{d['service']} {d['previous_version']} → {d['version']}"
-                                                            for d in out["deployments"]))
-        if out["injections"]:
-            notes.append(f"⚠ {out['injections']} line(s) with prompt-injection text (treated as data)")
-        t = out["timings"]
-        notes.append(f"Parse {t['parse_s']:.2f} s · mask + cluster {t.get('mask_cluster_s', 0):.2f} s · "
-                     f"guides {t['guides_s']:.2f} s")
-        for n in notes:
-            st.caption(n)
-        if out["clusters"]:
-            rows = client.safe(client.get, "/clusters", window=60 * 24 * 365) or []
-            mine = [r for r in rows if r["cluster_id"] in out["clusters"]]
-            mine.sort(key=lambda r: out["clusters"].index(r["cluster_id"]))
-            df = pd.DataFrame([{"Template id": r["cluster_id"], "Severity": r["severity"], "Application": r["service"],
-                                "Template (masked)": r["template"], "Events": r["count"], "Category": r["category"],
-                                "Confidence": r["confidence"], "Guide": r["guide"]} for r in mine])
-            ev = st.dataframe(df, hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
-                              key=f"up_{out['ingest_id']}",
-                              column_config={"Template (masked)": st.column_config.TextColumn(width=380),
-                                             "Confidence": st.column_config.ProgressColumn(min_value=0, max_value=1,
-                                                                                           format="%.2f")})
-            st.caption("Guides are written for the top templates by priority. Select a row to open one.")
-            if ev.selection.rows:
-                st.session_state["cluster"] = df.iloc[ev.selection.rows[0]]["Template id"]
-                st.switch_page("views/guide.py")
+    masked = out.get("masked") or {}
+    st.html(f'<div class="card-h" style="margin:22px 0 8px 0"><span class="t" style="font-size:15.5px">'
+            f'<span class="ms">description</span>{esc(out.get("filename"))}</span>'
+            f'<span class="s">ingest <span class="mono">{esc(out.get("ingest_id"))}</span></span>'
+            f'<span class="r">{chip(str(out.get("format")), "accent", "data_object", title="Detected format")}</span></div>')
+    t = out.get("timings") or {}
+    total_s = sum(float(t.get(k) or 0) for k in ("parse_s", "mask_cluster_s", "guides_s"))
+    kpis([
+        {"label": "Lines", "icon": "notes", "value": num(out.get("lines")), "context": f"read in {total_s:.1f} s"},
+        {"label": "Events", "icon": "segment", "value": num(out.get("events")),
+         "context": f"{num(out.get('multiline_joined'))} stack traces joined"},
+        {"label": "WARN+ analyzed", "icon": "filter_alt", "value": num(out.get("analyzed")), "context": "INFO and below skipped"},
+        {"label": "Error templates", "icon": "category", "value": num(out.get("templates")),
+         "context": f"{num(out.get('new_templates'))} not seen before", "attn": bool(out.get("new_templates"))},
+        {"label": "Values masked", "icon": "shield", "value": num(sum(masked.values())),
+         "context": ", ".join(f"{n} {k.lower().replace('_', ' ')}" for k, n in masked.items()) or "nothing to mask"},
+    ])
+    notes = []
+    for dep in out.get("deployments") or []:
+        notes.append(chip(f"Deployment detected: {dep['service']} {dep.get('previous_version')} → {dep['version']}",
+                          "accent", "rocket_launch"))
+    if out.get("injections"):
+        notes.append(chip(f"{out['injections']} line(s) with prompt-injection text, treated as data", "critical", "gpp_maybe"))
+    notes.append(chip(f"Parse {float(t.get('parse_s') or 0):.2f} s · mask + cluster {float(t.get('mask_cluster_s') or 0):.2f} s"
+                      f" · guides {float(t.get('guides_s') or 0):.2f} s", "neutral", "timer"))
+    st.html(f'<div class="chips" style="margin:10px 0 12px 0">{"".join(notes)}</div>')
+    if out.get("clusters"):
+        rows = client.safe(client.get, "/clusters", window=60 * 24 * 365) or []
+        mine = [r for r in rows if r["cluster_id"] in out["clusters"]]
+        mine.sort(key=lambda r: out["clusters"].index(r["cluster_id"]))
+        data = [{
+            "id": r["cluster_id"],
+            "Severity": sev_chip(r.get("severity")),
+            "Template": f'<div class="tpl">{esc(r["template"])}</div><div class="tpl-meta"><span class="mono">'
+                        f'{esc(r["cluster_id"])}</span>{svc_label(r["service"], colors)}</div>',
+            "Events": num(r.get("count")),
+            "Category": esc(r.get("category") or "Unclassified"),
+            "Confidence": band_chip(r.get("band"), r.get("confidence"), short=True) if r.get("confidence") is not None
+            else band_chip(None),
+        } for r in mine]
+        clicked = table([("Severity", "nowrap"), ("Template", ""), ("Events", "num"), ("Category", "wrap"),
+                         ("Confidence", "nowrap")], data, key=f"up_{out['ingest_id']}", row_id="id",
+                        caption="Guides are written for the top templates by priority. Select a row to open one.")
+        if clicked:
+            st.session_state["cluster"] = clicked
+            st.switch_page("views/guide.py")

@@ -101,6 +101,7 @@ class KBArticle(BaseModel):
     body: str = ""
     source: str = "local"
     url: str | None = None
+    updated_at: datetime | None = None  # last reviewed or updated; old articles are flagged as outdated
 
 
 class Incident(BaseModel):
@@ -134,6 +135,9 @@ class AppMeta(BaseModel):
     upstream: list[str] = Field(default_factory=list)    # services that call this one
     downstream: list[str] = Field(default_factory=list)  # services this one calls
     runbook: str | None = None
+    client: str = ""      # tenant / customer the application belongs to
+    cloud: str = ""       # e.g. Azure, AWS, GCP, on-prem
+    sme_group: str = ""   # who gets low-confidence incidents (defaults to owner_team)
     source: str = "local"
 
 

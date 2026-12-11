@@ -1,6 +1,6 @@
 # Scenario evaluation
 
-Mode: evidence (no LLM) · 13 scenarios · generated 2026-12-11 07:25 UTC
+Mode: evidence (no LLM) · 13 scenarios · generated 2026-12-11 07:36 UTC
 
 > The scenarios, runbooks and labelled templates come from the same synthetic corpus, so this checks the pipeline end to end. It is not a measure of accuracy on real client logs: run it on a labelled sample of real incidents for that.
 

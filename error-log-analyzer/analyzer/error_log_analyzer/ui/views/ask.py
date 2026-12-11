@@ -29,10 +29,69 @@ if not chat and not st.session_state.get("pending_q"):
             st.rerun()
 
 
-def show_answer(out: dict, expanded: bool = False) -> None:
+CITE = {"log": ("receipt_long", "Log line"), "cluster": ("fact_check", "Incident"), "kb": ("menu_book", "KB article"),
+        "incident": ("history", "Past incident"), "deployment": ("rocket_launch", "Deployment")}
+LANG = {"SPL": "sql", "LogQL": "text", "Query DSL": "json"}
+
+
+def open_citation(c: dict) -> None:
+    if c.get("kind") == "cluster":
+        st.session_state["cluster"] = c["id"]
+        st.switch_page("views/guide.py")
+    st.session_state["kb_q"] = c["id"]
+    st.switch_page("views/knowledge.py")
+
+
+def show_citations(out: dict, idx: int) -> None:
+    cits = out.get("citations") or []
+    if not cits:
+        return
+    passive = [c for c in cits if c.get("kind") not in ("cluster", "kb", "incident")]
+    active = [c for c in cits if c.get("kind") in ("cluster", "kb", "incident")]
+    st.html('<div class="eyebrow" style="margin:6px 0 2px 0">Sources</div>')
+    if active:
+        with st.container(horizontal=True, key=f"cits_{idx}"):
+            for i, c in enumerate(active[:12]):
+                ic, lab = CITE[c["kind"]]
+                if st.button(f'{c["id"]}', key=f"cit_{idx}_{i}", icon=f":material/{ic}:", type="secondary",
+                             help=f'{lab}: {c.get("title") or ""} · open it'):
+                    open_citation(c)
+    if passive:
+        st.html('<div class="chips">' + "".join(
+            chip(c.get("id") or "", "outline", CITE.get(c.get("kind"), ("link", ""))[0],
+                 title=f'{c.get("title") or ""}{" · relevance " + format(float(c["relevance"]), ".2f") if c.get("relevance") else ""}')
+            for c in passive[:12]) + "</div>")
+
+
+def show_translated(out: dict, idx: int) -> None:
+    tr = out.get("translated") or []
+    if not tr:
+        return
+    with st.expander("The same question as native queries · Splunk, Elasticsearch, Loki", icon=":material/translate:"):
+        st.caption("Paste these into the platform's own search to check the answer at the source. The analyzer only "
+                   "reads; it never runs a query that changes anything.")
+        tabs = st.tabs([f'{t.get("platform")} · {t.get("language")}' for t in tr])
+        for tab, t in zip(tabs, tr, strict=True):
+            with tab:
+                if not t.get("connected"):
+                    st.html(f'<div class="chips" style="margin-bottom:6px">{chip("Not connected: example connection settings", "outline", "link_off")}</div>')
+                elif t.get("source"):
+                    st.html(f'<div class="chips" style="margin-bottom:6px">{chip("Connected: " + str(t["source"]), "good", "link")}</div>')
+                st.code(t.get("query") or "", language=LANG.get(t.get("language"), "text"), wrap_lines=True)
+                if t.get("note"):
+                    st.caption(t["note"])
+
+
+def show_answer(out: dict, expanded: bool = False, idx: int = 0) -> None:
+    if out.get("scope"):
+        sc = out["scope"]
+        label = ", ".join(sc) if isinstance(sc, list) else str(sc)
+        st.html(f'<div class="chips" style="margin-bottom:4px">{chip("Limited to " + label, "accent", "lock_person")}</div>')
     st.markdown(out.get("answer") or "")
     if out.get("note"):
         st.caption(out["note"])
+    show_citations(out, idx)
+    show_translated(out, idx)
     calls = out.get("tool_calls") or []
     if not calls:
         return
@@ -62,7 +121,7 @@ last_assistant = max((i for i, m in enumerate(chat) if m["role"] == "assistant")
 for i, m in enumerate(chat):
     with st.chat_message(m["role"], avatar=":material/person:" if m["role"] == "user" else ":material/manage_search:"):
         if m["role"] == "assistant":
-            show_answer(m["out"], expanded=i == last_assistant)
+            show_answer(m["out"], expanded=i == last_assistant, idx=i)
         else:
             st.markdown(m["content"])
 
@@ -77,7 +136,7 @@ if q:
             history = [{"role": m["role"], "content": m.get("content") or m["out"]["answer"]} for m in chat[:-1]]
             out = client.safe(client.post, "/ask", {"question": q, "live": live, "history": history})
         if out:
-            show_answer(out, expanded=True)
+            show_answer(out, expanded=True, idx=len(chat))
             chat.append({"role": "assistant", "out": out})
 if chat:
     st.html(f'<div class="chips" style="margin-top:6px">{chip("Answers come from ingested, masked events", "outline", "shield")}'

@@ -1,11 +1,9 @@
 import json
-from datetime import datetime, timezone
 
 import streamlit as st
 
 from error_log_analyzer.ui import client
 from error_log_analyzer.ui.components import (
-    ROLE_LABEL,
     chip,
     empty_state,
     esc,
@@ -103,35 +101,7 @@ else:
     empty_state("menu_book", "No knowledge providers configured")
 
 if client.can("admin"):
-    st.html(f'<div class="card-h" style="margin:22px 0 8px 0"><span class="t" style="font-size:15.5px">{icon("policy")}'
-            f'Audit log</span><span class="s">every sign-in, data access and action, newest first</span></div>')
-    audit = client.safe(client.get, "/audit", limit=200) or []
-    if audit:
-        verbs = {"login": "login", "login_failed": "block", "view_cluster": "visibility", "ask": "forum", "upload": "upload_file",
-                 "reset": "restart_alt", "test_source": "network_check", "kb_reload": "sync", "demo_inject": "bolt",
-                 "regenerate_guide": "refresh"}
-        show_all = st.toggle(f"Show all {min(len(audit), 200)} loaded entries", key="audit_all") if len(audit) > 12 else True
-        rows = []
-        for a in audit[:200 if show_all else 12]:
-            try:
-                when = datetime.fromtimestamp(float(a["ts"]), tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-            except (TypeError, ValueError):
-                when = str(a.get("ts"))
-            act = str(a.get("action") or "")
-            ic = verbs.get(act, "thumbs_up_down" if act.startswith("feedback") else "radio_button_unchecked")
-            detail = a.get("detail") or ""
-            try:
-                dd = json.loads(detail) if detail else {}
-                detail = " · ".join(f"{k}={v}" for k, v in dd.items() if v not in (None, "", [], {}))
-            except (TypeError, ValueError):
-                pass
-            rows.append({"Time (UTC)": f'<span class="mono">{esc(when)}</span>',
-                         "User": f'<b>{esc(a.get("user"))}</b> <span class="muted">{esc(ROLE_LABEL.get(a.get("role"), a.get("role") or ""))}</span>',
-                         "Action": f'<span class="svc">{icon(ic)}{esc(act.replace("_", " "))}</span>',
-                         "Detail": f'<span class="mono" style="color:var(--ink-2)">{esc(detail[:140])}</span>',
-                         "Rows": num(a.get("result_size")) if a.get("result_size") is not None else '<span class="muted">–</span>'})
-        table([("Time (UTC)", "nowrap"), ("User", "nowrap"), ("Action", "nowrap"), ("Detail", ""), ("Rows", "num")], rows,
-              key="audit_table", caption=f"Showing the latest {len(rows)} of {len(audit)} entries loaded.")
+    st.caption("The audit log of every sign-in, data access and action is on the Governance page.")
     with st.expander("Danger zone · reset demo data", icon=":material/restart_alt:"):
         st.caption("Deletes all ingested events, templates, guides and feedback in this installation's state folder. "
                    "Source systems are never touched.")

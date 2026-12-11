@@ -35,7 +35,7 @@ _TPL = re.compile(r"\[(tpl-\d+)\]")
 
 def with_ids(markup: str) -> str:
     """Signature ids in the narrative ([tpl-0016]) as mono tags."""
-    return _TPL.sub(lambda m: f'<span class="tag" style="font-family:var(--font-mono)">{m.group(1)}</span>', markup)
+    return _TPL.sub(lambda m: f'<span class="idtag">{m.group(1)}</span>', markup)
 
 
 def download(path: str, fallback: str, name: str, key: str, **params) -> None:

@@ -1293,6 +1293,14 @@ def _memory_outage(sim: Any, state: dict[str, Any], t: datetime) -> bool:
     return any(start <= t < end for start, end in state.get("down", []))
 
 
+def _memory_entries(state: dict[str, Any], t: datetime) -> int:
+    """Export-cache entries at ``t``: a planned container kill empties the cache from the kill on."""
+    kill = state.get("kill")
+    if kill and t >= kill[0]:
+        return kill[1]
+    return state.get("entries", 900)
+
+
 def _memory_order(call: Call) -> Outcome | None:
     req, rng = call.req, call.rng
     if _memory_outage(call.sim, call.state, call.at):
@@ -1300,7 +1308,7 @@ def _memory_order(call: Call) -> Outcome | None:
                        gateway_msg="upstream order-service connection refused (ECONNREFUSED)")
     if req.kind not in MEMORY_KINDS:
         return None  # payment and refund lookups only feel the container restarts
-    high = call.state.get("entries", 900) >= MEMORY_CACHE_HIGH
+    high = _memory_entries(call.state, call.at) >= MEMORY_CACHE_HIGH
     if rng.random() >= ((0.7 if high else 0.15) if req.kind == "order_export" else 0.04):
         return None
     lat = rng.randint(900, 4000)
@@ -1322,7 +1330,7 @@ def _reset_effect(rng: Any) -> Effect:
 
 
 def _worker_restart(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
-    if _memory_outage(sim, state, at) or state.get("entries", 900) < MEMORY_CACHE_HIGH:
+    if _memory_outage(sim, state, at) or _memory_entries(state, at) < MEMORY_CACHE_HIGH:
         return []  # the container is restarting, or its cache is still small
     rng = sim.rng
     pid = state.get("pid") or rng.randint(20, 4000)
@@ -1348,12 +1356,16 @@ def _container_oomkill(sim: Any, at: datetime, state: dict[str, Any]) -> list[Lo
     lines.append(oomkilled_event(sim, "order-service", at + ms(800), n))
     lines += restart_lines(sim, "order-service", start, n, "memory-pressure")
     state["pid"] = None
-    state["entries"] = rng.randint(120, 260)  # the new workers start with an empty cache
+    state["kill"] = (at, rng.randint(120, 260))  # the new workers start with an empty cache
     state["oom_at"] = 1500 + rng.randint(0, 300)
     return lines
 
 
 def _worker_memory_high(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
+    kill = state.get("kill")
+    if kill and at >= kill[0]:
+        state["entries"] = _memory_entries(state, at)
+        del state["kill"]
     if _memory_outage(sim, state, at):
         return []
     rng = sim.rng
@@ -1366,8 +1378,10 @@ def _worker_memory_high(sim: Any, at: datetime, state: dict[str, Any]) -> list[L
                        f"approx_mb={entries // 4}", logger="order.reports")]
     if "oom_at" not in state:
         state["oom_at"] = 1500 + rng.randint(0, 300)
-    if entries >= state["oom_at"]:
-        lines += _container_oomkill(sim, at + ms(rng.randint(500, 4000)), state)
+    if entries >= state["oom_at"] and "kill" not in state:
+        # The kill is planned 20-26 s ahead, before the next reading (30 +/- 3 s) and past the current
+        # simulator step, so no line already emitted for this step can fall inside the outage.
+        lines += _container_oomkill(sim, at + ms(rng.randint(20000, 26000)), state)
     return lines
 
 

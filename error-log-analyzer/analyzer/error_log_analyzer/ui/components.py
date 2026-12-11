@@ -492,6 +492,7 @@ table.dt th {position: sticky; top: 0; background: var(--surface-2); text-align:
   letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); padding: 9px 12px; border-bottom: 1px solid var(--line);
   white-space: nowrap;}
 table.dt td.wrap {white-space: normal; min-width: 110px; max-width: 170px; line-height: 1.35;}
+table.dt td.wide {white-space: normal; min-width: 180px; max-width: 260px; line-height: 1.35;}
 table.dt td {padding: 9px 12px; border-bottom: 1px solid #efede7; vertical-align: middle;}
 table.dt tr:last-child td {border-bottom: 0;}
 table.dt td.num, table.dt th.num {text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap;}
@@ -823,6 +824,8 @@ table.dt td.go .ms {color: var(--line-strong); font-size: 20px; transition: tran
 .narr p {margin: 0 0 8px 0;}
 .narr p:last-of-type {margin-bottom: 0;}
 .counts {display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 4px 0;}
+.idtag {font-family: var(--font-mono); font-size: 12px; padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 4px;
+  background: var(--surface-2); color: var(--ink-2); white-space: nowrap;}
 /* queue columns */
 .qhead {display: flex; gap: 8px; align-items: center; margin: 4px 0 8px 0;}
 .qhead .n {font-size: 12.5px; color: var(--ink-3);}
@@ -831,6 +834,27 @@ table.dt td.go .ms {color: var(--line-strong); font-size: 20px; transition: tran
 .qcard .who {font-size: 12px; color: var(--ink-2); margin-top: 6px;}
 .qcard .why {font-size: 11.5px; color: var(--ink-3); margin-top: 3px; line-height: 1.45;}
 .qcard .chips {margin-top: 8px;}
+/* unified timeline */
+.utl {position: relative;}
+.ute {display: grid; grid-template-columns: 84px 18px minmax(0, 1fr) auto; gap: 10px; padding: 8px 0; align-items: start;
+  border-top: 1px solid #efede7;}
+.ute:first-child {border-top: 0;}
+.ute .tm {font-family: var(--font-mono); font-size: 12px; color: var(--ink); text-align: right; line-height: 1.35;}
+.ute .tm small {display: block; color: var(--ink-3); font-size: 10.5px;}
+.ute .dot {width: 12px; height: 12px; border-radius: 50%%; margin: 3px auto 0 auto; border: 2px solid #fff;
+  box-shadow: 0 0 0 1px var(--line-strong);}
+.ute .bd {min-width: 0;}
+.ute .hd {display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12.5px;}
+.ute .tx {font-family: var(--font-mono); font-size: 12px; color: var(--ink); margin-top: 4px; overflow-wrap: anywhere;
+  line-height: 1.45;}
+.ute .burst {font-size: 11.5px; color: var(--ink-3); margin-top: 3px; font-variant-numeric: tabular-nums;}
+.ute .burst b {color: var(--ink-2); font-weight: 650;}
+.ute.deploy {background: var(--accent-50); border-radius: var(--r-sm, 6px); border-top-color: transparent; padding: 8px 6px;}
+.ute.deploy + .ute {border-top-color: transparent;}
+.ute.k8s .tx {font-family: var(--font-ui);}
+.utl-leg {display: flex; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--ink-3); margin-bottom: 6px;}
+.utl-leg span {display: inline-flex; gap: 5px; align-items: center;}
+.utl-leg i {width: 10px; height: 10px; border-radius: 50%%; display: inline-block;}
 /* permission matrix */
 .pm {width: 100%%; border-collapse: collapse; font-size: 12.5px;}
 .pm th {font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3);
@@ -1821,3 +1845,131 @@ def narrative(text: str | None, by: str | None, generated_at: str | None = None)
     when = f" · generated {esc(hhmm(generated_at))} UTC" if generated_at else ""
     return (f'<div class="narr">{paras or "<p>No summary.</p>"}<div class="by">{icon("psychology")}'
             f'{esc(label)}{when}</div></div>')
+
+
+# ---------------------------------------------------------------------------------------------
+# Insights charts
+# ---------------------------------------------------------------------------------------------
+
+def _legend_top() -> alt.Legend:
+    return alt.Legend(orient="top", title=None, labelFont="Inter", labelFontSize=12, labelColor=INK, direction="horizontal")
+
+
+def grouped_hbars(df: pd.DataFrame, cat: str, series: str, value: str, order: list[str], title_x: str,
+                  fmt: str = ",.0f") -> alt.Chart:
+    """Horizontal bars, one group per category and one bar per series (categorical palette, legend on top)."""
+    top = float(df[value].max() or 1) * 1.18
+    n = df[cat].nunique()
+    base = alt.Chart(df).encode(
+        y=alt.Y(f"{cat}:N", title=None, axis=alt.Axis(labelColor=INK, domain=False, ticks=False, labelLimit=220,
+                                                         labelFont="Inter", labelFontSize=12, labelPadding=8)),
+        yOffset=alt.YOffset(f"{series}:N", sort=order),
+        x=alt.X(f"{value}:Q", title=title_x, scale=alt.Scale(domain=[0, top], nice=False),
+                axis=alt.Axis(gridColor=GRID, domain=False, ticks=False, labelColor=INK_SECONDARY, titleColor=INK_SECONDARY,
+                              tickCount=4, labelFont="Inter", titleFont="Inter", titleFontWeight=500, titleFontSize=11,
+                              labelFontSize=11)),
+        color=alt.Color(f"{series}:N", scale=alt.Scale(domain=order, range=SERIES[:len(order)]), sort=order,
+                        legend=_legend_top()),
+        tooltip=[alt.Tooltip(f"{cat}:N", title=cat), alt.Tooltip(f"{series}:N", title="Measure"),
+                 alt.Tooltip(f"{value}:Q", title=title_x, format=fmt)])
+    bars = base.mark_bar(cornerRadiusEnd=3, height=12)
+    text = base.mark_text(align="left", dx=4, color=INK, fontSize=11, font="Inter").encode(text=alt.Text(f"{value}:Q", format=fmt))
+    return (bars + text).properties(height=max(90, 44 * n + 30)).configure_view(strokeWidth=0) \
+        .configure(font="Inter", background=T["surface"])
+
+
+def pct_lines(df: pd.DataFrame, order: list[str], height: int = 220) -> alt.Chart:
+    """Daily rates (0-100 %) as lines with points; one y-axis, legend on top."""
+    enc_x = alt.X("day:T", title=None, axis=alt.Axis(format="%d %b", grid=False, domainColor=BASELINE, tickColor=BASELINE,
+                                                     labelColor=INK_SECONDARY, labelFont="Inter", labelFontSize=11,
+                                                     tickCount=min(8, max(1, df["day"].nunique()))))
+    enc_y = alt.Y("rate:Q", title="Share of rated guides", scale=alt.Scale(domain=[0, 1]),
+                  axis=alt.Axis(format="%", gridColor=GRID, domain=False, ticks=False, labelColor=INK_SECONDARY,
+                                titleColor=INK_SECONDARY, tickCount=5, labelFont="Inter", titleFont="Inter",
+                                titleFontWeight=500, titleFontSize=11, labelFontSize=11))
+    color = alt.Color("measure:N", scale=alt.Scale(domain=order, range=SERIES[:len(order)]), sort=order, legend=_legend_top())
+    tip = [alt.Tooltip("day:T", title="Day", format="%d %b %Y"), alt.Tooltip("measure:N", title="Measure"),
+           alt.Tooltip("rate:Q", title="Rate", format=".0%"), alt.Tooltip("rated:Q", title="Rated", format=",d")]
+    base = alt.Chart(df).encode(x=enc_x, y=enc_y, color=color, tooltip=tip)
+    return (base.mark_line(strokeWidth=2) + base.mark_point(filled=True, size=55)).properties(height=height) \
+        .configure_view(strokeWidth=0).configure(font="Inter", background=T["surface"])
+
+
+def calibration_chart(df: pd.DataFrame, order: list[str], height: int = 240) -> alt.LayerChart:
+    """Average confidence (x) against the share accepted (y) per band and day; the diagonal is perfect calibration."""
+    ax = dict(gridColor=GRID, domain=False, ticks=False, labelColor=INK_SECONDARY, titleColor=INK_SECONDARY, tickCount=5,
+              labelFont="Inter", titleFont="Inter", titleFontWeight=500, titleFontSize=11, labelFontSize=11, format="%")
+    diag = alt.Chart(pd.DataFrame({"x": [0, 1], "y": [0, 1]})).mark_line(color=BASELINE, strokeDash=[4, 4]).encode(
+        x=alt.X("x:Q", scale=alt.Scale(domain=[0, 1])), y=alt.Y("y:Q", scale=alt.Scale(domain=[0, 1])))
+    pts = alt.Chart(df).mark_circle(opacity=0.9, stroke="#ffffff", strokeWidth=1).encode(
+        x=alt.X("avg_confidence:Q", title="Average confidence of the guides", scale=alt.Scale(domain=[0, 1]),
+                axis=alt.Axis(**ax)),
+        y=alt.Y("accepted_rate:Q", title="Share accepted", scale=alt.Scale(domain=[0, 1]), axis=alt.Axis(**ax)),
+        size=alt.Size("rated:Q", legend=None, scale=alt.Scale(range=[60, 420])),
+        color=alt.Color("Band:N", scale=alt.Scale(domain=order, range=SERIES[:len(order)]), sort=order, legend=_legend_top()),
+        tooltip=[alt.Tooltip("day:T", title="Day", format="%d %b %Y"), alt.Tooltip("Band:N"),
+                 alt.Tooltip("avg_confidence:Q", title="Average confidence", format=".2f"),
+                 alt.Tooltip("accepted_rate:Q", title="Accepted", format=".0%"), alt.Tooltip("rated:Q", title="Rated")])
+    note = alt.Chart(pd.DataFrame({"x": [0.97], "y": [0.9], "t": ["perfect calibration"]})).mark_text(
+        align="right", color=INK_SECONDARY, fontSize=10.5, font="Inter", angle=0).encode(x="x:Q", y="y:Q", text="t:N")
+    return (diag + note + pts).properties(height=height).configure_view(strokeWidth=0) \
+        .configure(font="Inter", background=T["surface"])
+
+
+# ---------------------------------------------------------------------------------------------
+# Unified timeline (every service and platform in one sequence)
+# ---------------------------------------------------------------------------------------------
+
+RELATION = {  # relation -> (colour, label); origin and caller reuse the service map's origin / affected colours
+    "origin": ("#dc3c3d", "Origin"), "this service": (T["accent"], "This service"), "caller": ("#f18a59", "Caller"),
+    "callee": ("#8f8a7e", "Callee"), "shared trace": ("#6a4ce2", "Shared trace"), "related": ("#b8b3a8", "Related"),
+}
+
+
+def _offset(sec: Any) -> str:
+    try:
+        s_ = float(sec)
+    except (TypeError, ValueError):
+        return ""
+    if s_ < 60:
+        return f"+{s_:.0f} s"
+    return f"+{fmt_minutes(s_ / 60)}"
+
+
+def timeline_html(tl: dict[str, Any], targets: set[str] | None = None, colors: dict[str, str] | None = None,
+                  limit: int | None = None) -> tuple[str, bool]:
+    """Vertical list of log bursts, deployments and Kubernetes events. Returns (markup, has_copy_buttons)."""
+    entries = tl.get("entries") or []
+    shown = entries[:limit] if limit else entries
+    rows, has_links = [], False
+    for e in shown:
+        kind = e.get("kind") or "log"
+        col, rel = RELATION.get(e.get("relation") or "", ("#b8b3a8", (e.get("relation") or "related").title()))
+        head = [svc_label(e.get("service") or "", colors)] if e.get("service") else []
+        head.append(chip(rel, "outline", title="How this service relates to the incident"))
+        if kind == "deploy":
+            head.insert(0, chip("Deployment", "accent", "rocket_launch"))
+        elif kind == "k8s":
+            head.insert(0, chip("Kubernetes", "neutral", "deployed_code"))
+        if e.get("source_type"):
+            head.append(f'<span class="pbadge">{esc(PLATFORM_LABEL.get(e["source_type"], e["source_type"]))}</span>')
+        if e.get("level") and kind == "log":
+            head.append(f'<span class="lvl lvl-{esc(e["level"])}" style="font-size:11px">{esc(e["level"])}</span>')
+        if e.get("id"):
+            head.append(cite_chip(e["id"], targets))
+        burst = ""
+        if (e.get("count") or 1) > 1:
+            span = f'{hhmm(e.get("ts"), True)}–{hhmm(e.get("last_ts"), True)}' if e.get("last_ts") else ""
+            burst = f'<div class="burst"><b>×{num(e["count"])}</b>{", " + esc(span) if span else ""}' \
+                    f'{" · " + esc(e["cluster_id"]) if e.get("cluster_id") else ""}</div>'
+        link = source_link(e.get("link")) if e.get("link") else ""
+        has_links = has_links or bool(link)
+        rows.append(f'<div class="ute {esc(kind)}"><div class="tm">{esc(hhmm(e.get("ts"), True))}'
+                    f'<small>{esc(_offset(e.get("offset_s")))}</small></div>'
+                    f'<span class="dot" style="background:{col}" title="{esc(rel)}"></span>'
+                    f'<div class="bd"><div class="hd">{"".join(head)}</div><div class="tx">{esc(e.get("text") or "")}</div>'
+                    f'{burst}</div><div>{link}</div></div>')
+    used = [r for r in RELATION if any(e.get("relation") == r for e in entries)]
+    leg = '<div class="utl-leg">' + "".join(f'<span><i style="background:{RELATION[r][0]}"></i>{RELATION[r][1]}</span>'
+                                            for r in used) + "</div>"
+    return f'{leg}<div class="utl">{"".join(rows)}</div>', has_links

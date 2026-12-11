@@ -8,6 +8,7 @@ from error_log_analyzer.ui.components import (
     chip,
     esc,
     kpis,
+    notice,
     num,
     page_header,
     service_colors,
@@ -53,15 +54,29 @@ if go:
             out = client.safe(client.post, "/analyze/upload", {"filename": name, "text": text,
                                                                "service": service or None})
         if out:
+            if out.get("duplicate"):  # kept so "Analyze again" can resend it with force
+                out["_retry"] = {"filename": name, "text": text, "service": service or None}
             results.append(out)
     st.session_state["upload_results"] = results
 
-for out in st.session_state.get("upload_results", []):
+for idx, out in enumerate(st.session_state.get("upload_results", [])):
     masked = out.get("masked") or {}
     st.html(f'<div class="card-h" style="margin:22px 0 8px 0"><span class="t" style="font-size:15.5px">'
             f'<span class="ms">description</span>{esc(out.get("filename"))}</span>'
             f'<span class="s">ingest <span class="mono">{esc(out.get("ingest_id"))}</span></span>'
             f'<span class="r">{chip(str(out.get("format")), "accent", "data_object", title="Detected format")}</span></div>')
+    if out.get("duplicate"):
+        d1, d2 = st.columns([5, 1], vertical_alignment="center")
+        with d1:
+            notice("deploy", "content_copy", "<b>Already analyzed.</b> " + esc(out.get("note") or "This exact content was "
+                   "uploaded before.") + " Showing the earlier result; nothing was ingested again.")
+        if out.get("_retry") and d2.button("Analyze again", key=f"again_{idx}", icon=":material/replay:", width="stretch",
+                                           help="Ingest and analyze this file again anyway"):
+            with st.spinner(f"Analyzing {out.get('filename')} again…"):
+                again = client.safe(client.post, "/analyze/upload", {**out["_retry"], "force": True})
+            if again:
+                st.session_state["upload_results"][idx] = again
+                st.rerun()
     t = out.get("timings") or {}
     total_s = sum(float(t.get(k) or 0) for k in ("parse_s", "mask_cluster_s", "guides_s"))
     kpis([

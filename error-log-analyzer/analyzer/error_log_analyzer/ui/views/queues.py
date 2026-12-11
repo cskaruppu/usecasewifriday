@@ -1,3 +1,5 @@
+from collections import Counter
+
 import streamlit as st
 
 from error_log_analyzer.ui import client
@@ -54,11 +56,12 @@ SEV_RANK = {"P1": 0, "P2": 1, "P3": 2, "P4": 3}
 
 def render(q: str) -> None:
     rows = sorted(queues[q], key=lambda r: (SEV_RANK.get(r.get("severity"), 4), r.get("first_seen") or ""))
-    st.caption(INTRO[q])
+    st.caption(INTRO[q] + " The reason is shown where it differs for an incident.")
     if not rows:
         empty_state(QUEUE[q][1], "Nothing in this queue", "Incidents appear here as soon as their guide is routed.")
         return
-    cols = [("Severity", "nowrap"), ("Incident", ""), ("Client", "nowrap"), ("Events", "num"), ("Who acts", "wrap"),
+    common = Counter((r.get("routing") or {}).get("why") for r in rows).most_common(1)[0][0]
+    cols = [("Severity", "nowrap"), ("Incident", ""), ("Client", "nowrap"), ("Events", "num"), ("Who acts", "wide"),
             ("SLA", "nowrap"), ("Confidence", "nowrap")]
     out = []
     for r in rows:
@@ -70,7 +73,8 @@ def render(q: str) -> None:
                         f'<span>{esc(r.get("category") or "")}</span></div>',
             "Client": esc(r.get("client") or "–"), "Events": num(r.get("window_count")),
             "Who acts": f'<div style="font-weight:550">{esc(rt.get("who") or "–")}</div>'
-                        f'<div class="muted" style="font-size:11.5px;margin-top:2px">{esc(rt.get("why") or "")}</div>',
+                        + (f'<div class="muted" style="font-size:11.5px;margin-top:2px">{esc(rt["why"])}</div>'
+                           if rt.get("why") and (rt["why"] != common or len(rows) == 1) else ""),
             "SLA": (f'<span title="{esc(sl.get("summary") or "")}">{sla_chip(sl.get("status"))}</span>'
                     if sl.get("status") else '<span class="muted">quiet</span>'),
             "Confidence": band_chip(r.get("band"), r.get("confidence"), short=True) if r.get("confidence") is not None

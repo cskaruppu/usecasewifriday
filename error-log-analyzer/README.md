@@ -29,11 +29,27 @@ Known templates reuse a cached guide, so the LLM runs only for new patterns. Gui
 | 7 | Knowledge manager | KB gap analysis | Production |
 | 8 | Service delivery manager | SLA and quality view | Production |
 
+## UI mockup
+
+A clickable Streamlit prototype with synthetic sample data. It runs on a Windows laptop: see [ui_mockup](ui_mockup/) and [Running LogSage locally on Windows](docs/local-windows-setup.md).
+
+![Live triage board](docs/images/mockups/01-live-triage.png)
+
+| Screen | Screenshot |
+| --- | --- |
+| Live triage board | [01-live-triage.png](docs/images/mockups/01-live-triage.png) |
+| Upload and analyze | [02-upload-and-analyze.png](docs/images/mockups/02-upload-and-analyze.png) |
+| Resolution guide, high confidence | [03-resolution-guide-high.png](docs/images/mockups/03-resolution-guide-high.png) |
+| Resolution guide, low confidence and escalated | [04-resolution-guide-escalated.png](docs/images/mockups/04-resolution-guide-escalated.png) |
+| Ask the logs | [05-ask-the-logs.png](docs/images/mockups/05-ask-the-logs.png) |
+| Insights | [06-insights.png](docs/images/mockups/06-insights.png) |
+
 ## Documents
 
 - [Full solution design (Markdown)](docs/solution-design.md): capability mapping, tech stack, AI pipeline, confidence scoring, MCP tool catalog, UI screens, security and RBAC, evaluation metrics, demo script and build plan
 - [Solution design (PDF)](docs/LogSage-solution-design.pdf)
 - [Solution design (Word)](docs/LogSage-solution-design.docx)
+- [Running LogSage locally on Windows](docs/local-windows-setup.md): hardware, laptop substitutes for each component, setup steps and a demo-day checklist
 
 ## Constraints honoured
 

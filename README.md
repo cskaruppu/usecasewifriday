@@ -4,4 +4,4 @@ Solution designs and builds for industry AI use cases on an LLM, RAG, LangChain,
 
 | Use case | Folder | Status |
 | --- | --- | --- |
-| AI-driven application error log analyzer and resolution guide (LogSage) | [error-log-analyzer](error-log-analyzer/) | Solution design |
+| AI-driven application error log analyzer and resolution guide (LogSage) | [error-log-analyzer](error-log-analyzer/) | Solution design, UI mockup |

@@ -93,6 +93,9 @@ def settings(tmp_path: Path) -> Settings:
     return Settings.model_validate({
         "state_dir": str(tmp_path / "state"),
         "engine": {"clock": "data", "guide_delay_seconds": 0, "labelled_templates": str(tmp_path / "none.csv")},
+        # keep tests away from the project's own state folder (approved knowledge, integrations)
+        "knowledge_governance": {"approved_dir": str(tmp_path / "kb-approved")},
+        "integrations_file": str(tmp_path / "integrations.yaml"),
         "security": {"users_file": str(Path(__file__).resolve().parents[1] / "config" / "users.yaml")},
         "knowledge": [{"name": "local", "type": "local", "kb_dir": str(kb), "apps_file": str(tmp_path / "apps.yaml"),
                        "incidents_file": str(tmp_path / "incidents.json")}],

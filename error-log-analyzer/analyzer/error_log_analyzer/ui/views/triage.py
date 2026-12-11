@@ -12,9 +12,10 @@ from error_log_analyzer.ui.components import (
     icon,
     kpis,
     notice,
+    novelty_tag,
     num,
     page_header,
-    platform_badge,
+    queue_chip,
     service_colors,
     sev_chip,
     sparkline,
@@ -42,7 +43,7 @@ def board() -> None:
     if ov is None:
         return
     tl = client.safe(client.get, "/timeline", service=svc, window=window) or {"points": [], "deployments": []}
-    rows = client.safe(client.get, "/clusters", service=svc, window=window) or []
+    rows = [r for r in client.safe(client.get, "/clusters", service=svc, window=window) or [] if client.in_tenant(r)]
 
     for d in (ov.get("deployments") or [])[-2:]:
         new = [r for r in rows if r.get("new_since_deploy") and r["service"] == d["service"]]
@@ -71,13 +72,16 @@ def board() -> None:
         ctx = (f'<span class="up">{icon("north")}from {num(prev)}</span> in the previous {win_txt}' if errors > prev
                else f"{num(prev)} in the previous {win_txt}")
     active = ov.get("active_clusters") or 0
+    never = sum(1 for r in rows if r.get("novelty") == "new")
     kpis([
         {"label": "Error events", "icon": "error", "value": num(errors), "context": ctx,
          "help": "ERROR and FATAL events in the window, compared with the window before"},
         {"label": "Active templates", "icon": "category", "value": num(active),
          "context": "distinct WARN+ templates", "help": "Distinct WARN+ error templates in the window"},
         {"label": "New since deploy", "icon": "new_releases", "value": num(ov.get("new_since_deploy")),
-         "context": "first seen after a deploy", "attn": bool(ov.get("new_since_deploy"))},
+         "context": (f'{num(never)} never seen before' if never else "first seen after a deploy"),
+         "attn": bool(ov.get("new_since_deploy") or never),
+         "help": "First seen after a deploy; 'never seen before' also has no known-error match"},
         {"label": "Guides ready", "icon": "verified", "value": num(ov.get("high_confidence")),
          "unit": f"/ {active}" if active else None, "context": "high confidence"},
         {"label": "Escalations", "icon": "outgoing_mail", "value": num(ov.get("escalations")),
@@ -101,25 +105,29 @@ def board() -> None:
         empty_state("inbox", "No WARN or ERROR templates in this window", "Widen the window in the sidebar, or wait for "
                     "new events. Uploaded files appear here too.")
         return
-    f1, f2, f3 = st.columns([2, 3, 2], vertical_alignment="bottom")
+    clients = sorted({r["client"] for r in rows if r.get("client")})
+    f1, f2, f3, f4 = st.columns([1.7, 2.2, 1.6, 1.7], vertical_alignment="bottom")
     sev = f1.segmented_control("Severity", ["P1", "P2", "P3", "P4"], selection_mode="multi",
                                default=["P1", "P2", "P3", "P4"], key="sev_filter")
     cats = f2.multiselect("Category", meta["categories"], placeholder="All categories", key="cat_filter")
-    only_new = f3.toggle("Only new since deploy", key="new_filter")
+    pick = f3.multiselect("Client", clients, placeholder="All clients", key="client_filter") if len(clients) > 1 else []
+    only_new = f4.toggle("Only new", key="new_filter",
+                         help="Never seen before (no known-error match) or first seen after a deploy")
     view = [r for r in rows if (r.get("severity") or "P4") in (sev or [])]
     if cats:
         view = [r for r in view if r.get("category") in cats]
+    if pick:
+        view = [r for r in view if r.get("client") in pick]
     if only_new:
-        view = [r for r in view if r.get("new_since_deploy")]
+        view = [r for r in view if r.get("new_since_deploy") or r.get("novelty") == "new"]
     if not view:
         empty_state("filter_alt_off", "No templates match these filters", "Clear a filter to see more.")
         return
-    cols = [("Severity", "nowrap"), ("Template", ""), ("Events", "num"), ("Trend", "nowrap"), ("First seen", "num"),
-            ("Category", "wrap"), ("Confidence", "nowrap"), ("Read from", "nowrap")]
+    cols = [("Severity", "nowrap"), ("Template", ""), ("Client", "nowrap"), ("Events", "num"), ("Trend", "nowrap"),
+            ("First seen", "num"), ("Category", "wrap"), ("Confidence · route", "nowrap")]
     out = []
     for r in view:
-        new = (f' <span class="tag" title="First seen with {esc(r.get("deploy_version") or "the new version")}">New</span>'
-               if r.get("new_since_deploy") else "")
+        new = novelty_tag(r)
         inj = '<span class="warnmark" title="Contains prompt-injection text (treated as data)">⚠ </span>' if r.get("injection") else ""
         owner = f' · {esc(r["owner_team"])}' if r.get("owner_team") else ""
         band = GUIDE_STATUS.get(r.get("guide"), r.get("band"))
@@ -133,13 +141,16 @@ def board() -> None:
             "Trend": sparkline(r.get("trend") or []),
             "First seen": f'{esc(hhmm(r.get("first_seen")))}{new}',
             "Category": esc(r.get("category") or "Unclassified"),
-            "Confidence": (band_chip(r.get("band"), r.get("confidence"), short=True)
-                           if r.get("confidence") is not None else band_chip(band)),
-            "Read from": " ".join(platform_badge(p) for p in r.get("platforms") or []),
+            "Client": esc(r.get("client") or "–"),
+            "Confidence · route": ((band_chip(r.get("band"), r.get("confidence"), short=True)
+                                    if r.get("confidence") is not None else band_chip(band))
+                                   + (f'<div style="margin-top:5px">{queue_chip(r["queue"])}</div>'
+                                      if r.get("queue") else "")),
         })
     clicked = table(cols, out, key="triage_table", row_id="id",
                     caption=f"{len(view)} of {len(rows)} templates · ranked by severity × frequency × novelty × application "
-                            "criticality · template text is masked (variable parts and personal data replaced).")
+                            "criticality · NEW = never seen before and no known-error match · route follows confidence "
+                            "(high → act now, medium → L2/L3 review, low → SME) · template text is masked.")
     if clicked:
         st.session_state["cluster"] = clicked
         st.switch_page("views/guide.py")

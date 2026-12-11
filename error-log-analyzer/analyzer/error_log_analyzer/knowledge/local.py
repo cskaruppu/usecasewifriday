@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -92,7 +92,23 @@ def parse_kb_markdown(text: str, source: str = "local", url: str | None = None) 
         body=body.strip(),
         source=source,
         url=url or meta.get("url"),
+        updated_at=_meta_date(meta.get("updated") or meta.get("reviewed") or meta.get("last_reviewed")),
     )
+
+
+def _meta_date(value: Any) -> datetime | None:
+    """``updated: 2026-03-01`` (YAML gives a date) or an ISO string -> aware datetime."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    if isinstance(value, date):
+        return datetime(value.year, value.month, value.day, tzinfo=timezone.utc)
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
 class LocalProvider(Provider):

@@ -96,6 +96,8 @@ class LokiSource(SafeDescribeMixin, LogSource):
             logql += " |~ " + go_string(r"(?i)\b(" + "|".join(words) + r")\b")
         if query.text:
             logql += " |~ " + go_string("(?i)" + re2_escape(query.text))
+        if query.text_any:
+            logql += " |~ " + go_string("(?i)(" + "|".join(re2_escape(t) for t in query.text_any) + ")")
         if query.trace_ids:
             logql += " |~ " + go_string("|".join(re2_escape(t) for t in query.trace_ids))
         return logql

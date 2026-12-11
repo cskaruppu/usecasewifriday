@@ -43,6 +43,8 @@ class RCAState(TypedDict, total=False):
     tokens: int
     consistency: tuple[float, str] | None
     fallback_reason: str | None
+    model: str | None          # the model tier that wrote the draft
+    privilege: str | None
 
 
 _TYPE_RE = re.compile(r"change|approval|human", re.I)
@@ -125,8 +127,8 @@ class RCAAgent:
         try:
             reply = self.llm.complete(messages, purpose="rca", cluster_id=pack.cluster["cluster_id"], json_mode=True)
             draft = extract_json(reply.text)
-            return {"draft": draft, "guide": None, "attempts": attempts,
-                    "tokens": state.get("tokens", 0) + reply.tokens}
+            return {"draft": draft, "guide": None, "attempts": attempts, "model": reply.model or self.llm.label,
+                    "privilege": reply.privilege, "tokens": state.get("tokens", 0) + reply.tokens}
         except (LLMError, ValueError) as exc:
             return {"draft": None, "guide": None, "attempts": attempts, "error": str(exc)[:300]}
 
@@ -137,7 +139,8 @@ class RCAAgent:
         draft = state.get("draft")
         if draft is not None:
             try:
-                guide = _normalise_draft(draft, pack, state["severity"], self.llm.label, pack.citation_ids())
+                guide = _normalise_draft(draft, pack, state["severity"], state.get("model") or self.llm.label,
+                                         pack.citation_ids())
                 if not guide.hypotheses:
                     raise ValueError("no hypotheses")
                 return {"guide": guide, "error": None}
@@ -210,6 +213,12 @@ class RCAAgent:
         signals = self._signals(pack, guide, state.get("consistency") or source_agreement(pack))
         w = self.engine.settings.engine
         conf = confidence(signals, w.weights, w.high_threshold, w.medium_threshold)
+        if state.get("privilege") == "minimal" and guide.generated_by.startswith("llm") and conf.band == "high":
+            # a minimal-privilege model (the local fallback) never sends a guide straight to "act"
+            conf.band = "medium"
+            conf.score = min(conf.score, round(w.high_threshold - 0.01, 2))
+            conf.weakest = (conf.weakest + "; " if conf.weakest else "") + \
+                f"written by the minimal-privilege fallback model {state.get('model')}: verify before acting"
         guide.confidence = conf
         guide.tokens = state.get("tokens", 0)
         if conf.band == "low":

@@ -68,6 +68,7 @@ class LogQuery(BaseModel):
     services: list[str] = Field(default_factory=list)
     levels: list[str] = Field(default_factory=list)  # empty means all levels
     text: str | None = None                            # free-text filter
+    text_any: list[str] = Field(default_factory=list)  # match any of these phrases (on top of ``text``)
     trace_ids: list[str] = Field(default_factory=list)
     env: str | None = None
     max_rows: int = 5000

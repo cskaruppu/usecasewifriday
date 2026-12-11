@@ -98,6 +98,9 @@ class ElasticsearchSource(SafeDescribeMixin, LogSource):
             if query.text:
                 filters.append({"simple_query_string": {"query": query.text, "fields": [self.message_field],
                                                         "default_operator": "and", "lenient": True}})
+            if query.text_any:
+                filters.append({"bool": {"should": [{"match_phrase": {self.message_field: t}} for t in query.text_any],
+                                         "minimum_should_match": 1}})
             if query.trace_ids:
                 filters.append({"bool": {"should": [{"match_phrase": {self.trace_field: t}} for t in query.trace_ids],
                                          "minimum_should_match": 1}})

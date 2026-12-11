@@ -166,6 +166,8 @@ class SplunkSource(SafeDescribeMixin, LogSource):
                 terms.append(_or_group([w.upper() for w in level_words(query.levels, include_short=False)]))
         if query.text:
             terms.append(spl_quote(query.text))
+        if query.text_any:
+            terms.append(_or_group([spl_quote(t) for t in query.text_any]))
         if query.trace_ids:
             terms.append(_or_group([spl_quote(t) for t in query.trace_ids]))
         if not terms:

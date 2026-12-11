@@ -1,5 +1,8 @@
-"""LLM access. Claude goes through the official Anthropic SDK (``provider: anthropic``); everything
-else (Ollama, vLLM, Azure OpenAI, OpenAI, any LiteLLM-supported provider) goes through LiteLLM.
+"""LLM access as a chain of tiers: ``llm`` first, then each of ``llm_fallbacks`` when it does not answer.
+
+Claude goes through the official Anthropic SDK (``provider: anthropic``); an OpenAI-compatible gateway
+(``provider: openai_compatible``) through the OpenAI SDK; everything else (Ollama, Azure OpenAI, OpenAI,
+any LiteLLM-supported provider) through LiteLLM.
 
 Every call is recorded (purpose, model, tokens) for the cost view. When no model is
 configured the platform runs in evidence mode and never calls this module.
@@ -8,10 +11,13 @@ configured the platform runs in evidence mode and never calls this module.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any
 from urllib.request import Request, urlopen
 
@@ -26,6 +32,10 @@ class LLMReply:
     completion_tokens: int = 0
     tool_calls: list[dict[str, Any]] | None = None
     message: dict[str, Any] | None = None
+    model: str = ""               # the model that answered
+    tier: str = ""                # its name in the chain
+    privilege: str = "full"
+    fell_back_from: list[str] = field(default_factory=list)  # tiers that failed first
 
     @property
     def tokens(self) -> int:
@@ -34,6 +44,16 @@ class LLMReply:
 
 class LLMError(RuntimeError):
     pass
+
+
+class LLMRefused(LLMError):
+    """The model declined the request. Not retried on another tier."""
+
+
+log = logging.getLogger(__name__)
+
+# what a tier with ``privilege: minimal`` may do: advisory text only, never tool use
+MINIMAL_PURPOSES = {"rca", "consistency", "classify", "ping", "check"}
 
 
 CLAUDE_DEFAULT = "claude-opus-5-5"
@@ -48,6 +68,12 @@ PROVIDERS: list[dict[str, Any]] = [
      "needs_key": True, "key_env": "ANTHROPIC_API_KEY", "default_api_base": "",
      "help": "Needs an API key from the Claude Console (or ANTHROPIC_API_KEY) and pip install anthropic. "
              "claude-opus-5-5 is the most capable; claude-sonnet-5-5 and claude-haiku-5-5 cost less."},
+    {"provider": "openai_compatible", "title": "OpenAI-compatible gateway (e.g. TCS GenAI Lab)",
+     "models": ["azure_ai/Claude Opus 4.6"], "default_model": "azure_ai/Claude Opus 4.6", "needs_key": True,
+     "key_env": "ELA_GENAILAB_API_KEY", "default_api_base": "https://genailab.tcs.in",
+     "help": "A gateway that speaks the OpenAI chat API. The model name is sent exactly as written. If the "
+             "gateway uses a corporate certificate, set ca_bundle to that root CA (verify_tls: false only for a "
+             "lab gateway you trust)."},
     {"provider": "ollama", "title": "Ollama (local, no key)", "models": ["ollama/llama3.1:8b", "ollama/qwen2.5:7b",
                                                                         "ollama/mistral:7b"],
      "default_model": "ollama/llama3.1:8b", "needs_key": False, "key_env": "",
@@ -75,47 +101,42 @@ def list_ollama_models(api_base: str, timeout: float = 5.0) -> list[str]:
     return sorted(f"ollama/{m['name']}" for m in data.get("models", []) if m.get("name"))
 
 
-class LLMClient:
-    def __init__(self, cfg: LLMConfig, store: Store | None = None):
+class _Tier:
+    """One model endpoint: Claude (Anthropic SDK), an OpenAI-compatible gateway (OpenAI SDK), or LiteLLM."""
+
+    def __init__(self, cfg: LLMConfig, store: Store | None = None, index: int = 0):
         self.cfg = cfg
         self.store = store
+        self.index = index
         self._litellm = None
         self._anthropic = None
+        self._openai = None
+        self._send_temperature = True
         self.last_error: str | None = None
+        self.last_ok: float | None = None
+        self.calls = 0
+        self.failures = 0
 
-    def reconfigure(self, cfg: LLMConfig) -> None:
-        """Switch provider, model or key at runtime (settings page)."""
-        self.cfg = cfg
-        self._anthropic = None
-        self.last_error = None
+    @property
+    def name(self) -> str:
+        return self.cfg.tier_name
 
-    def ping(self, cfg: LLMConfig | None = None) -> dict[str, Any]:
-        """One tiny real call, with ``cfg`` if given (the live client is not changed)."""
-        probe = LLMClient(cfg, None) if cfg is not None else LLMClient(self.cfg, None)
-        if not probe.available:
-            return {"ok": True, "detail": "Evidence mode: no model is called.", "latency_ms": None, "model": "none"}
-        t0 = time.perf_counter()
-        try:
-            reply = probe.complete([{"role": "user", "content": "Reply with the single word: ready"}],
-                                   purpose="ping", max_tokens=20)
-        except LLMError as exc:
-            return {"ok": False, "detail": str(exc), "latency_ms": None, "model": probe.cfg.model}
-        return {"ok": True, "detail": f"Model answered: {reply.text.strip()[:60]!r}",
-                "latency_ms": round((time.perf_counter() - t0) * 1000, 1), "model": probe.cfg.model}
+    @property
+    def privilege(self) -> str:
+        return "minimal" if self.cfg.privilege == "minimal" else "full"
 
     @property
     def is_claude(self) -> bool:
         return self.cfg.provider == "anthropic"
 
     @property
-    def available(self) -> bool:
-        return self.cfg.enabled
-
-    @property
     def label(self) -> str:
-        if not self.available:
-            return "none"
         return self.claude_model if self.is_claude else self.cfg.model
+
+    def allows(self, purpose: str, tools: list[dict[str, Any]] | None) -> bool:
+        if self.privilege == "full":
+            return True
+        return not tools and (purpose in MINIMAL_PURPOSES or purpose.startswith("report:"))
 
     def _lib(self):
         if self._litellm is None:
@@ -129,14 +150,33 @@ class LLMClient:
     def complete(self, messages: list[dict[str, Any]], *, purpose: str, cluster_id: str | None = None,
                  temperature: float | None = None, max_tokens: int | None = None,
                  tools: list[dict[str, Any]] | None = None, json_mode: bool = False) -> LLMReply:
-        if not self.available:
-            raise LLMError("No LLM configured")
-        if self.is_claude:
-            return self._complete_claude(messages, purpose=purpose, cluster_id=cluster_id, max_tokens=max_tokens,
-                                         tools=tools)
+        self.calls += 1
+        try:
+            if self.is_claude:
+                reply = self._complete_claude(messages, purpose=purpose, cluster_id=cluster_id,
+                                              max_tokens=max_tokens, tools=tools)
+            elif self.cfg.provider == "openai_compatible":
+                reply = self._complete_openai(messages, purpose=purpose, cluster_id=cluster_id,
+                                              temperature=temperature, max_tokens=max_tokens, tools=tools)
+            else:
+                reply = self._complete_litellm(messages, purpose=purpose, cluster_id=cluster_id,
+                                               temperature=temperature, max_tokens=max_tokens, tools=tools,
+                                               json_mode=json_mode)
+        except LLMError:
+            self.failures += 1
+            raise
+        self.last_ok = time.time()
+        reply.model, reply.tier, reply.privilege = self.label, self.name, self.privilege
+        return reply
+
+    # -- LiteLLM (Ollama, Azure OpenAI, OpenAI, others) ---------------------------------
+
+    def _complete_litellm(self, messages: list[dict[str, Any]], *, purpose: str, cluster_id: str | None,
+                          temperature: float | None, max_tokens: int | None,
+                          tools: list[dict[str, Any]] | None, json_mode: bool) -> LLMReply:
         kwargs: dict[str, Any] = {
             "model": self.cfg.model,
-            "messages": [{k: v for k, v in m.items() if not k.startswith("_")} for m in messages],
+            "messages": _plain(messages),
             "temperature": self.cfg.temperature if temperature is None else temperature,
             "max_tokens": max_tokens or self.cfg.max_tokens,
             "timeout": self.cfg.timeout_seconds,
@@ -156,21 +196,10 @@ class LLMClient:
         usage_p = usage_c = 0
         try:
             resp = self._lib().completion(**kwargs)
-            choice = resp.choices[0].message
-            usage = getattr(resp, "usage", None)
-            usage_p = int(getattr(usage, "prompt_tokens", 0) or 0)
-            usage_c = int(getattr(usage, "completion_tokens", 0) or 0)
-            tool_calls = None
-            if getattr(choice, "tool_calls", None):
-                tool_calls = [{"id": tc.id, "name": tc.function.name, "arguments": tc.function.arguments}
-                              for tc in choice.tool_calls]
-            message = {"role": "assistant", "content": choice.content or ""}
-            if tool_calls:
-                message["tool_calls"] = [{"id": t["id"], "type": "function",
-                                          "function": {"name": t["name"], "arguments": t["arguments"]}}
-                                         for t in tool_calls]
+            reply = _from_openai_response(resp)
+            usage_p, usage_c = reply.prompt_tokens, reply.completion_tokens
             self.last_error = None
-            return LLMReply(choice.content or "", usage_p, usage_c, tool_calls, message)
+            return reply
         except Exception as exc:  # noqa: BLE001 - provider errors vary widely
             ok = False
             self.last_error = f"{type(exc).__name__}: {str(exc)[:300]}"
@@ -178,11 +207,78 @@ class LLMClient:
         finally:
             self._record(purpose, usage_p, usage_c, cluster_id, ok)
 
+    # -- OpenAI-compatible gateway through the OpenAI SDK --------------------------------
+
+    def _gateway(self):
+        if self._openai is None:
+            try:
+                import httpx
+                import openai
+            except ImportError as exc:
+                raise LLMError("The gateway needs the OpenAI SDK: pip install openai") from exc
+            if not self.cfg.api_base:
+                raise LLMError(f"{self.name}: api_base is required for an OpenAI-compatible gateway")
+            if self.cfg.ca_bundle:
+                verify: Any = self.cfg.ca_bundle
+            else:
+                verify = bool(self.cfg.verify_tls)
+                if not verify:
+                    log.warning("TLS certificate checks are OFF for %s (%s); set ca_bundle instead when you can",
+                                self.name, self.cfg.api_base)
+            http = httpx.Client(verify=verify, timeout=float(self.cfg.timeout_seconds))
+            self._openai = openai.OpenAI(base_url=self.cfg.api_base.rstrip("/"),
+                                         api_key=self.cfg.api_key or os.environ.get("ELA_GENAILAB_API_KEY") or "-",
+                                         http_client=http, max_retries=1, timeout=float(self.cfg.timeout_seconds))
+        return self._openai
+
+    def _complete_openai(self, messages: list[dict[str, Any]], *, purpose: str, cluster_id: str | None,
+                         temperature: float | None, max_tokens: int | None,
+                         tools: list[dict[str, Any]] | None) -> LLMReply:
+        kwargs: dict[str, Any] = {"model": self.cfg.model, "messages": _plain(messages),
+                                  "max_tokens": max_tokens or self.cfg.max_tokens}
+        if self._send_temperature:
+            kwargs["temperature"] = self.cfg.temperature if temperature is None else temperature
+        if tools:
+            kwargs["tools"] = tools
+            kwargs["tool_choice"] = "auto"
+        ok, usage_p, usage_c = True, 0, 0
+        try:
+            import openai
+
+            client = self._gateway()
+            try:
+                resp = client.chat.completions.create(**kwargs)
+            except openai.BadRequestError as exc:
+                # models that think before answering reject sampling parameters: retry once without
+                if "temperature" in kwargs and re.search(r"temperature|top_p|sampling", str(exc), re.I):
+                    self._send_temperature = False
+                    kwargs.pop("temperature")
+                    resp = client.chat.completions.create(**kwargs)
+                else:
+                    raise
+            reply = _from_openai_response(resp)
+            usage_p, usage_c = reply.prompt_tokens, reply.completion_tokens
+            self.last_error = None
+            return reply
+        except LLMError as exc:
+            ok = False
+            self.last_error = str(exc)
+            raise
+        except Exception as exc:  # noqa: BLE001 - map SDK errors to one message the UI can show
+            ok = False
+            self.last_error = _gateway_error(self.name, exc)
+            raise LLMError(self.last_error) from exc
+        finally:
+            self._record(purpose, usage_p, usage_c, cluster_id, ok)
+
     def _record(self, purpose: str, usage_p: int, usage_c: int, cluster_id: str | None, ok: bool) -> None:
         if self.store is not None and purpose != "ping":
+            model = self.cfg.model or self.label
+            if self.index:
+                model = f"{model} (fallback {self.index}: {self.name})"
             self.store.execute(
                 "INSERT INTO llm_usage(ts, purpose, model, prompt_tokens, completion_tokens, cluster_id, ok)"
-                " VALUES (?,?,?,?,?,?,?)", (time.time(), purpose, self.cfg.model, usage_p, usage_c, cluster_id,
+                " VALUES (?,?,?,?,?,?,?)", (time.time(), purpose, model, usage_p, usage_c, cluster_id,
                                             1 if ok else 0))
 
     # -- Claude through the Anthropic SDK -----------------------------------------------
@@ -199,7 +295,10 @@ class LLMClient:
                 kwargs["api_key"] = key
             if self.cfg.api_base:
                 kwargs["base_url"] = self.cfg.api_base
-            self._anthropic = anthropic.Anthropic(**kwargs)
+            try:
+                self._anthropic = anthropic.Anthropic(**kwargs)
+            except Exception as exc:  # noqa: BLE001 - e.g. no key anywhere: a tier failure, not a crash
+                raise LLMError(f"{self.name}: no Claude API key (set ANTHROPIC_API_KEY or api_key)") from exc
         return self._anthropic
 
     @property
@@ -235,7 +334,7 @@ class LLMClient:
             usage_c = int(getattr(resp.usage, "output_tokens", 0) or 0)
             if resp.stop_reason == "refusal":
                 details = getattr(resp, "stop_details", None)
-                raise LLMError(f"Claude declined this request ({getattr(details, 'category', None) or 'refusal'})")
+                raise LLMRefused(f"Claude declined this request ({getattr(details, 'category', None) or 'refusal'})")
             text = "".join(b.text for b in resp.content if b.type == "text")
             calls = [{"id": b.id, "name": b.name, "arguments": json.dumps(b.input)}
                      for b in resp.content if b.type == "tool_use"]
@@ -271,8 +370,207 @@ class LLMClient:
             ok = False
             self.last_error = "Cannot reach the Claude API (network or proxy)"
             raise LLMError(self.last_error) from exc
+        except Exception as exc:  # noqa: BLE001 - e.g. no credential anywhere: a tier failure, not a crash
+            ok = False
+            msg = str(exc)
+            self.last_error = (f"{self.name}: no Claude API key (set ANTHROPIC_API_KEY or api_key)"
+                               if "authentication" in msg.lower() else f"{self.name}: {type(exc).__name__}: {msg[:300]}")
+            raise LLMError(self.last_error) from exc
         finally:
             self._record(purpose, usage_p, usage_c, cluster_id, ok)
+
+
+
+class LLMClient:
+    """The model chain: ``llm`` first, then each of ``llm_fallbacks`` in order.
+
+    A tier that fails (unreachable, timing out, rejecting the key, a server error) is skipped for
+    ``cooldown_seconds`` and the next tier answers. A refusal is not retried elsewhere. A tier with
+    ``privilege: minimal`` is never given tools and only takes the tasks in MINIMAL_PURPOSES.
+    """
+
+    def __init__(self, cfg: LLMConfig, store: Store | None = None, fallbacks: list[LLMConfig] | None = None):
+        self.store = store
+        self.fallbacks: list[LLMConfig] = list(fallbacks or [])
+        self.reconfigure(cfg)
+
+    def reconfigure(self, cfg: LLMConfig, fallbacks: list[LLMConfig] | None = None) -> None:
+        """Switch provider, model or key at runtime (settings page); ``fallbacks`` None keeps the current ones."""
+        self.cfg = cfg
+        if fallbacks is not None:
+            self.fallbacks = list(fallbacks)
+        chain = [cfg, *self.fallbacks]
+        self.tiers = [_Tier(c, self.store, i) for i, c in enumerate(chain) if c.enabled]
+        self._down_until: dict[int, float] = {}
+        self._lock = threading.Lock()
+        self.last_error: str | None = None
+        self.last_served: str | None = None
+
+    # -- compatibility with the single-model client ------------------------------------
+
+    @property
+    def primary(self) -> _Tier | None:
+        return self.tiers[0] if self.tiers else None
+
+    @property
+    def _anthropic(self):  # tests swap the SDK client of the first tier
+        return self.primary._anthropic if self.primary else None
+
+    @_anthropic.setter
+    def _anthropic(self, value) -> None:
+        if self.primary:
+            self.primary._anthropic = value
+
+    @property
+    def is_claude(self) -> bool:
+        return bool(self.primary and self.primary.is_claude)
+
+    @property
+    def claude_model(self) -> str:
+        return self.primary.claude_model if self.primary else CLAUDE_DEFAULT
+
+    @property
+    def available(self) -> bool:
+        return bool(self.tiers)
+
+    @property
+    def label(self) -> str:
+        if not self.tiers:
+            return "none"
+        return " → ".join(t.label for t in self.tiers)
+
+    # -- calls ------------------------------------------------------------------------
+
+    def complete(self, messages: list[dict[str, Any]], *, purpose: str, cluster_id: str | None = None,
+                 temperature: float | None = None, max_tokens: int | None = None,
+                 tools: list[dict[str, Any]] | None = None, json_mode: bool = False) -> LLMReply:
+        if not self.tiers:
+            raise LLMError("No LLM configured")
+        allowed = [t for t in self.tiers if t.allows(purpose, tools)]
+        if not allowed:
+            raise LLMError("No model tier may take this task (tool use needs a tier with privilege: full)")
+        now = time.monotonic()
+        with self._lock:
+            ready = [t for t in allowed if self._down_until.get(t.index, 0) <= now]
+        errors: list[str] = []
+        for tier in ready or allowed:  # all cooling down: try them anyway rather than fail outright
+            try:
+                reply = tier.complete(messages, purpose=purpose, cluster_id=cluster_id, temperature=temperature,
+                                      max_tokens=max_tokens, tools=tools, json_mode=json_mode)
+            except LLMRefused:
+                self.last_error = tier.last_error
+                raise
+            except LLMError as exc:
+                errors.append(str(exc) if str(exc).startswith(tier.name) else f"{tier.name}: {exc}")
+                with self._lock:
+                    self._down_until[tier.index] = time.monotonic() + max(0, tier.cfg.cooldown_seconds)
+                if len(self.tiers) > 1:
+                    log.warning("Model tier %s failed (%s); trying the next one", tier.name, str(exc)[:200])
+                continue
+            with self._lock:
+                self._down_until.pop(tier.index, None)
+            self.last_error = None
+            self.last_served = tier.name
+            if errors:
+                reply.fell_back_from = [e.split(":", 1)[0] for e in errors]
+            return reply
+        held_back = len(allowed) < len(self.tiers)
+        self.last_error = " | ".join(errors) + (" (minimal-privilege tiers are not used for tool use)"
+                                                if held_back and tools else "")
+        raise LLMError(self.last_error)
+
+    def ping(self, cfg: LLMConfig | None = None) -> dict[str, Any]:
+        """One tiny real call with ``cfg`` (or each tier of the live chain); the live client is not changed."""
+        if cfg is None and len(self.tiers) > 1:
+            results = [{"tier": t.name, **_ping_one(t.cfg)} for t in self.tiers]
+            first_ok = next((r for r in results if r["ok"]), None)
+            return {"ok": first_ok is not None,
+                    "detail": ("; ".join(f"{r['tier']}: {'ok' if r['ok'] else r['detail']}" for r in results)),
+                    "latency_ms": first_ok["latency_ms"] if first_ok else None,
+                    "model": first_ok["model"] if first_ok else None, "tiers": results}
+        return _ping_one(cfg if cfg is not None else self.cfg)
+
+    def status(self) -> list[dict[str, Any]]:
+        """Each tier of the chain: whether it is in use, cooling down after a failure, or switched off."""
+        now = time.monotonic()
+        out = []
+        live = {t.index: t for t in self.tiers}
+        for i, c in enumerate([self.cfg, *self.fallbacks]):
+            t = live.get(i)
+            wait = max(0.0, self._down_until.get(i, 0) - now) if t else 0.0
+            out.append({
+                "index": i, "name": c.tier_name, "provider": c.provider,
+                "model": (t.label if t else c.model) or None,
+                "privilege": "minimal" if c.privilege == "minimal" else "full",
+                "state": "disabled" if t is None else ("cooling_down" if wait > 0 else "ready"),
+                "retry_in_s": round(wait) if wait else 0,
+                "last_error": t.last_error if t else None,
+                "last_ok": datetime.fromtimestamp(t.last_ok, tz=timezone.utc).isoformat() if t and t.last_ok
+                else None,
+                "calls": t.calls if t else 0, "failures": t.failures if t else 0,
+                "tls": ("custom CA" if c.ca_bundle else ("verified" if c.verify_tls else "NOT verified"))
+                if c.provider == "openai_compatible" else None,
+            })
+        return out
+
+
+def _ping_one(cfg: LLMConfig) -> dict[str, Any]:
+    if not cfg.enabled:
+        return {"ok": True, "detail": "Evidence mode: no model is called.", "latency_ms": None, "model": "none"}
+    probe = _Tier(cfg, None)
+    t0 = time.perf_counter()
+    try:
+        reply = probe.complete([{"role": "user", "content": "Reply with the single word: ready"}],
+                               purpose="ping", max_tokens=20)
+    except LLMError as exc:
+        return {"ok": False, "detail": str(exc), "latency_ms": None, "model": probe.label}
+    return {"ok": True, "detail": f"Model answered: {reply.text.strip()[:60]!r}",
+            "latency_ms": round((time.perf_counter() - t0) * 1000, 1), "model": probe.label}
+
+
+def _plain(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """OpenAI-format messages without our private keys (such as the Claude content kept for replay)."""
+    return [{k: v for k, v in m.items() if not k.startswith("_")} for m in messages]
+
+
+def _from_openai_response(resp: Any) -> LLMReply:
+    choice = resp.choices[0].message
+    usage = getattr(resp, "usage", None)
+    usage_p = int(getattr(usage, "prompt_tokens", 0) or 0)
+    usage_c = int(getattr(usage, "completion_tokens", 0) or 0)
+    tool_calls = None
+    if getattr(choice, "tool_calls", None):
+        tool_calls = [{"id": tc.id, "name": tc.function.name, "arguments": tc.function.arguments}
+                      for tc in choice.tool_calls]
+    message: dict[str, Any] = {"role": "assistant", "content": choice.content or ""}
+    if tool_calls:
+        message["tool_calls"] = [{"id": t["id"], "type": "function",
+                                  "function": {"name": t["name"], "arguments": t["arguments"]}} for t in tool_calls]
+    return LLMReply(choice.content or "", usage_p, usage_c, tool_calls, message)
+
+
+def _gateway_error(name: str, exc: Exception) -> str:
+    import openai
+
+    if isinstance(exc, openai.AuthenticationError):
+        return f"{name} rejected the API key (check ELA_GENAILAB_API_KEY or the key in settings)"
+    if isinstance(exc, openai.PermissionDeniedError):
+        return f"{name}: this key may not use that model"
+    if isinstance(exc, openai.NotFoundError):
+        return f"{name}: unknown model or wrong api_base (the gateway answered 404)"
+    if isinstance(exc, openai.RateLimitError):
+        return f"{name}: rate limit reached"
+    if isinstance(exc, openai.APITimeoutError):
+        return f"{name}: no answer within the timeout"
+    if isinstance(exc, openai.APIConnectionError):
+        cause = exc.__cause__ or exc.__context__
+        if cause is not None and "CERTIFICATE_VERIFY_FAILED" in str(cause):
+            return (f"{name}: the gateway's TLS certificate is not trusted here; set ca_bundle to your "
+                    f"corporate root CA (or verify_tls: false for a lab gateway)")
+        return f"{name}: cannot reach the gateway (network, VPN or proxy)"
+    if isinstance(exc, openai.APIStatusError):
+        return f"{name}: gateway error {exc.status_code}: {str(exc.message)[:300]}"
+    return f"{name}: {type(exc).__name__}: {str(exc)[:300]}"
 
 
 def to_claude_tool(tool: dict[str, Any]) -> dict[str, Any]:

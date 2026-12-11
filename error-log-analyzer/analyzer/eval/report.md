@@ -1,6 +1,6 @@
 # Scenario evaluation
 
-Mode: evidence (no LLM) · 13 scenarios · generated 2026-12-11 07:36 UTC
+Mode: evidence (no LLM) · 13 scenarios · generated 2026-12-11 08:20 UTC
 
 > The scenarios, runbooks and labelled templates come from the same synthetic corpus, so this checks the pipeline end to end. It is not a measure of accuracy on real client logs: run it on a labelled sample of real incidents for that.
 
@@ -13,7 +13,7 @@ Mode: evidence (no LLM) · 13 scenarios · generated 2026-12-11 07:36 UTC
 
 | Scenario | Expected category | Got | Runbook | Cited | Incident | Confidence | New since deploy | Reasons cited |
 |---|---|---|---|---|---|---|---|---|
-| db-pool-exhaustion | Resource | Resource | KB-0213, RB-007 | yes | yes | 0.95 high | yes | yes (5) |
+| db-pool-exhaustion | Resource | Resource | KB-0213, RB-007 | yes | yes | 0.97 high | yes | yes (6) |
 | refund-npe | Code defect | Code defect | none | yes | n/a | 0.47 low | yes | yes (3) |
 | db-deadlock | Database | Database | KB-0221 | yes | yes | 0.98 high | n/a | yes (4) |
 | fraud-check-timeout | Network / timeout | Network / timeout | KB-0231 | yes | yes | 0.97 high | n/a | yes (3) |

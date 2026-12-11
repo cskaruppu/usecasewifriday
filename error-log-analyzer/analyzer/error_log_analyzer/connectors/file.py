@@ -142,6 +142,8 @@ class FileSource(SafeDescribeMixin, LogSource):
                  f"services={','.join(query.services) or 'all'}"]
         if query.text:
             parts.append(f"text={query.text!r}")
+        if query.text_any:
+            parts.append(f"text in {query.text_any!r}")
         if query.trace_ids:
             parts.append(f"trace_ids={','.join(query.trace_ids)}")
         parts.append(f"max_rows={query.max_rows}")

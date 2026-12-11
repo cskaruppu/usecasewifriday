@@ -19,6 +19,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
@@ -101,6 +102,9 @@ def logfmt_value(value: Any) -> str:
     return logfmt_quote(text)
 
 
+_TEXT_KV_VALUE = re.compile(r"^[^\s,;\]]+$")  # values the text format's [key=value ...] block can carry
+
+
 @dataclass
 class LogLine:
     """One log record before rendering. ``level`` is canonical: DEBUG, INFO, WARN, ERROR or FATAL."""
@@ -148,8 +152,11 @@ class LogLine:
             return json.dumps(rec, separators=(",", ":"), ensure_ascii=False)
         if fmt == "text":
             head = f"{text_ms(self.ts)} {word} {self.service} {self.version} {self.env} "
-            if self.trace_id:
-                head += f"[trace_id={self.trace_id} span_id={self.span_id}] "
+            # The bracket holds the trace ids and any extra fields (Kubernetes metadata) as key=value pairs.
+            kv = [f"trace_id={self.trace_id}", f"span_id={self.span_id}"] if self.trace_id else []
+            kv += [f"{k}={v}" for k, v in self.fields.items() if _TEXT_KV_VALUE.match(str(v))]
+            if kv:
+                head += f"[{' '.join(kv)}] "
             head += f"{self.logger} - {self.message}"
             return f"{head}\n{self.exc}" if self.exc else head
         parts = [f"ts={iso_ms(self.ts)}", f"level={word}", f"service={self.service}",
@@ -320,6 +327,8 @@ class Effect:
     ``gateway_pre`` may end the request at the gateway (return a list of lines);
     ``gateway_post`` adds gateway lines after completion; ``order`` and ``payments``
     may return an ``Outcome`` that replaces that service's default handling.
+    ``priority`` effects run before all others: a service that is down (a crashed
+    container) cannot also log a benign warning for the same request.
     """
 
     name: str
@@ -329,6 +338,7 @@ class Effect:
     payments: Hook | None = None
     state: dict[str, Any] = field(default_factory=dict)
     scenario: str | None = None
+    priority: bool = False
 
 
 @dataclass
@@ -671,6 +681,8 @@ def order_step(sim: Any, req: Request, effects: list[Effect], at: datetime) -> O
 
 def run_request(sim: Any, req: Request, effects: list[Effect]) -> list[LogLine]:
     """All log lines of one request across the services it touches, sharing ``req.trace_id``."""
+    if any(eff.priority for eff in effects):
+        effects = [eff for eff in effects if eff.priority] + [eff for eff in effects if not eff.priority]
     call = Call(sim, req, effects, req.end)
     for eff in effects:
         if eff.gateway_pre:
@@ -868,6 +880,8 @@ def _slow_query(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
 
 
 def _gc_pause(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
+    if service_down(sim, "payments-api", at):
+        return []
     pause = sim.rng.randint(510, 980)
     return [make_line(sim, "payments-api", at, "WARN", f"GC pause of {pause}ms exceeded threshold of 500ms "
                       "(collector=G1 Young Generation)", logger="com.example.payments.monitoring.JvmPauseMonitor",
@@ -879,20 +893,24 @@ _OPTIONAL_KEYS = [("ORDER_EXPORT_PAGE_SIZE", "500"), ("ORDER_CACHE_TTL_SECONDS",
 
 
 def _config_default(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
+    if service_down(sim, "order-service", at):
+        return []
     key, default = sim.rng.choice(_OPTIONAL_KEYS)
     return [make_line(sim, "order-service", at, "WARN", f"Optional config key '{key}' not set, using default "
                       f"{default}", logger="order.settings")]
 
 
 def _smtp_451(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
+    if service_down(sim, "order-service", at):
+        return []
     return [make_line(sim, "order-service", at, "ERROR", f"Failed to send order confirmation email for order "
                       f"ORD-{sim.rng.randint(100000, 999999)}: SMTP 451 4.3.0 Temporary local problem, will retry "
                       "in 300s", logger="order.notifications")]
 
 
 def _pool_stats(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
-    if sim.is_active("db-pool-exhaustion", at):
-        return []  # the scenario writes its own WARN pool stats
+    if sim.is_active("db-pool-exhaustion", at) or service_down(sim, "payments-api", at):
+        return []  # the scenario writes its own WARN pool stats; a crashed container writes nothing
     pool = int(sim.config_at("payments-api", at).get("pool_max", 50))
     active = sim.rng.randint(1, min(8, pool))
     return [make_line(sim, "payments-api", at, "DEBUG", f"HikariPool-1 - Pool stats (total={pool}, active={active}, "
@@ -908,7 +926,7 @@ def _worker_memory(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLin
 
 
 def _log_volume(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
-    if sim.is_active("disk-full", at):
+    if sim.is_active("disk-full", at) or service_down(sim, "auth-gateway", at):
         return []
     return [make_line(sim, "auth-gateway", at, "INFO", "log volume usage",
                       fields={"used_pct": sim.rng.randint(38, 44), "path": "/var/log/auth-gateway"})]
@@ -961,7 +979,9 @@ class Scenario:
     Upstream effects follow from the hooks' outcomes: a 503 from payments-api becomes
     "Payment call failed" in order-service and a 502 at the gateway, on the same trace id.
     ``signatures`` lists text the scenario writes verbatim; ``templates`` documents the
-    headline WARN/ERROR templates in Drain style.
+    headline WARN/ERROR templates in Drain style. ``outage(sim, state, t)`` says whether
+    the scenario's container is down at ``t`` (crashed or restarting): its hooks then run
+    first, and the service's baseline background lines pause.
     """
 
     id: str
@@ -986,10 +1006,11 @@ class Scenario:
     background: list[Background] = field(default_factory=list)
     on_start: Emit | None = None
     default_duration_minutes: float | None = None
+    outage: Callable[[Any, dict[str, Any], datetime], bool] | None = None
 
     def effect(self, state: dict[str, Any]) -> Effect:
         return Effect(self.id, gateway_pre=self.gateway_pre, gateway_post=self.gateway_post, order=self.order,
-                      payments=self.payments, state=state, scenario=self.id)
+                      payments=self.payments, state=state, scenario=self.id, priority=self.outage is not None)
 
     def summary(self) -> dict[str, Any]:
         return {"id": self.id, "name": self.name, "service": self.service, "category": self.category,

@@ -67,6 +67,8 @@ def login_page() -> None:
             else:
                 st.session_state["token"] = out["token"]
                 st.session_state["user"] = out["user"]
+                for k in ("me", "persona", "cluster"):
+                    st.session_state.pop(k, None)
                 st.rerun()
         health = None
         try:
@@ -76,7 +78,8 @@ def login_page() -> None:
         if health and (health.get("demo") or health.get("clock") == "data"):
             st.html('<div class="demo-ids"><b>Demo sign-ins</b><br>'
                     '<code>viewer</code> · <code>engineer</code> · <code>sre</code> · <code>km</code> (knowledge manager) · '
-                    '<code>admin</code><br>Password: the username followed by <code>-demo</code>, '
+                    '<code>admin</code><br>Personas: <code>l1</code> (L1, Client A only) · <code>sme</code> · '
+                    '<code>manager</code><br>Password: the username followed by <code>-demo</code>, '
                     'e.g. <code>engineer-demo</code>.</div>')
 
 
@@ -92,31 +95,68 @@ if meta is None:
     st.stop()
 st.session_state["meta"] = meta
 
-
-def page(path: str, title: str, icon_: str, perm: str, **kw):
-    return st.Page(str(HERE / "views" / path), title=title, icon=icon_, **kw) if client.can(perm) else None
-
-
-GROUPS = {
-    "Operate": [
-        page("triage.py", "Live triage", ":material/monitoring:", "view", default=True, url_path="triage"),
-        page("guide.py", "Resolution guide", ":material/fact_check:", "view", url_path="guide"),
-        page("release.py", "Release guard", ":material/rocket_launch:", "release_guard", url_path="release"),
-        page("ask.py", "Ask the logs", ":material/forum:", "ask", url_path="ask"),
-    ],
-    "Analyze": [
-        page("upload.py", "Upload and analyze", ":material/upload_file:", "analyze", url_path="upload"),
-        page("insights.py", "Insights", ":material/insights:", "view", url_path="insights"),
-    ],
-    "Govern": [
-        page("knowledge.py", "Knowledge", ":material/menu_book:", "view", url_path="knowledge"),
-        page("sources.py", "Connections", ":material/hub:", "view", url_path="connections"),
-    ],
+# Who is signed in: persona (landing page and emphasis) and tenant scope. Older APIs have no /me fields for
+# these; fall back to the role's default persona and all clients.
+if "me" not in st.session_state:
+    st.session_state["me"] = client.optional("/me", default={}) or {}
+me = st.session_state["me"]
+PERSONAS = me.get("personas") or {
+    "l1": {"label": "L1 support", "landing": "triage", "focus": "Act on high-confidence incidents."},
+    "l2l3": {"label": "L2/L3 engineer", "landing": "workspace", "focus": "Investigate one incident in depth."},
+    "sme": {"label": "Subject-matter expert", "landing": "sme_queue", "focus": "Low-confidence incidents routed to you."},
+    "manager": {"label": "Manager", "landing": "overview", "focus": "Heatmap, SLA risk and reports."},
 }
-GROUPS = {g: [p for p in ps if p] for g, ps in GROUPS.items()}
+DEFAULT_PERSONA = {"viewer": "l1", "engineer": "l2l3", "sre": "l2l3", "knowledge_manager": "sme", "admin": "manager"}
+if st.session_state.get("persona") not in PERSONAS:
+    st.session_state["persona"] = me.get("persona") or DEFAULT_PERSONA.get(user["role"], "l1")
+persona = st.session_state["persona"]
+st.session_state["tenants"] = me.get("tenants") or ["*"]
+
+
+LANDING = {"triage": "triage", "workspace": "workspace", "sme_queue": "queues", "overview": "overview"}
+# key -> (file, title, icon, permission)
+SPEC = {
+    "overview": ("overview.py", "Operations overview", "dashboard", "view"),
+    "triage": ("triage.py", "Live triage", "monitoring", "view"),
+    "workspace": ("guide.py", "Incident workspace", "fact_check", "view"),
+    "queues": ("queues.py", "SME queue" if persona == "sme" else "Queues", "move_to_inbox", "view"),
+    "release": ("release.py", "Release guard", "rocket_launch", "release_guard"),
+    "ask": ("ask.py", "Ask the logs", "forum", "ask"),
+    "upload": ("upload.py", "Upload and analyze", "upload_file", "analyze"),
+    "insights": ("insights.py", "Insights", "insights", "view"),
+    "reports": ("reports.py", "Reports", "summarize", "reports"),
+    "knowledge": ("knowledge.py", "Knowledge hub", "menu_book", "view"),
+    "connections": ("sources.py", "Connections", "hub", "view"),
+    "governance": ("governance.py", "Governance", "admin_panel_settings", "admin"),
+}
+allowed = [k for k, v in SPEC.items() if client.can(v[3])]
+landing = LANDING.get(PERSONAS[persona].get("landing"), "triage")
+if landing not in allowed:
+    landing = "triage"
+PAGES = {k: st.Page(str(HERE / "views" / SPEC[k][0]), title=SPEC[k][1], icon=f":material/{SPEC[k][2]}:", url_path=k,
+                    default=k == landing) for k in allowed}
+# The persona's landing page is the default and comes first in its group: managers see the overview first,
+# SMEs their queue, L2/L3 the incident workspace. Permissions still come from the role.
+operate = ["overview", "triage", "workspace", "queues", "release", "ask"]
+if landing in operate:
+    operate.remove(landing)
+    operate.insert(0, landing)
+ORDER = {"Operate": operate, "Analyze": ["upload", "insights", "reports"],
+         "Govern": ["knowledge", "connections", "governance"]}
+GROUPS = {g: [PAGES[k] for k in keys if k in PAGES] for g, keys in ORDER.items()}
 GROUPS = {g: ps for g, ps in GROUPS.items() if ps}
 pg = st.navigation([p for ps in GROUPS.values() for p in ps], position="hidden")
 st.session_state["_group"] = next((g for g, ps in GROUPS.items() if any(p.title == pg.title for p in ps)), "")
+st.session_state["_landing"] = landing
+if st.session_state.pop("_persona_switched", False):
+    st.switch_page(PAGES[landing])  # a new persona lands on its own page
+
+
+def _persona_switched() -> None:
+    # The choice lives in "persona" (not the widget key): widget state is dropped on the run that switches page.
+    st.session_state["persona"] = st.session_state["_persona_w"]
+    st.session_state["_persona_switched"] = True
+    st.session_state.pop("cluster", None)
 
 with st.sidebar:
     st.html(f'<div class="brand"><img src="{BRAND_ICON}" alt=""><div><div class="b1">TCS AI-Driven Application</div>'
@@ -129,6 +169,12 @@ with st.sidebar:
                     st.page_link(p)
             else:
                 st.page_link(p)
+    st.html('<div class="sbrule"></div><div class="navgroup">Working as</div>')
+    st.session_state["_persona_w"] = persona
+    st.selectbox("Persona", list(PERSONAS), key="_persona_w", format_func=lambda k: PERSONAS[k]["label"],
+                 label_visibility="collapsed", on_change=_persona_switched,
+                 help="Changes your landing page and what is shown first. Permissions still follow your role.")
+    st.html(f'<div class="sbfocus">{esc(PERSONAS[persona].get("focus") or "")}</div>')
     st.html('<div class="sbrule"></div><div class="navgroup">Scope</div>')
     services = ["All applications"] + meta["services"]
     st.selectbox("Application", services, key="service")
@@ -170,5 +216,5 @@ with st.sidebar:
             st.rerun()
 
 scope = st.session_state.get("service", "All applications")
-context_bar(meta, user, scope, st.session_state.get("window", 60))
+context_bar(meta, user, scope, st.session_state.get("window", 60), tenants=st.session_state["tenants"])
 pg.run()

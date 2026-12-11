@@ -56,6 +56,107 @@ All commands run from `error-log-analyzer\analyzer` with the virtual environment
 
 Before anyone else uses it, change the demo passwords: `python -m error_log_analyzer set-password <user>`. To keep the same signing key for sign-in tokens across machines, set `ELA_JWT_SECRET`; otherwise the analyzer generates one under `state\`.
 
+## Integrations page
+
+Admins can connect any platform from the UI instead of editing YAML: Splunk, Elasticsearch / ELK / OpenSearch, Grafana Loki, ServiceNow (events, or knowledge, incidents, CMDB and changes), a generic HTTP / REST API, log files, and the ServiceNow and Microsoft Teams hand-off targets.
+
+1. Sign in as `admin` and open **Integrations**.
+2. Choose **Add** and pick a type. The form shows the same options as the config file, with the defaults filled in. Log sources also take an optional **Client** and **Cloud**, used as the default tenant and cloud for that source's events, and Splunk, Elastic and Loki take the Splunk Web, Kibana or Grafana URL for "open in" links.
+3. Press **Test**. The analyzer builds a temporary connector and checks reachability and credentials, the same way `check` does. Nothing is saved, and hand-off targets create nothing: ServiceNow reads one `sys_user` row, and for Teams only the URL is checked.
+4. Press **Save**. The integration takes effect at once, without a restart: a source is polled from the next cycle, a knowledge provider's articles and incidents are loaded, and a hand-off target's button appears on the guides.
+
+**Where it is saved.** In `state\integrations.yaml` (the `integrations_file` setting). It has the same shape as the main config (`sources`, `knowledge`, `handoff`, `llm`) and is merged into it at every start; an entry there replaces a config entry with the same name. Integrations from the main config file are listed on the page too, but you change or remove them in that file. Deleting an integration that was added on the page stops it at once.
+
+**How secrets are handled.** The file never contains a secret.
+
+- In a password field you can type a reference such as `${SPLUNK_TOKEN}` to a variable that is already set. The reference is stored as it is.
+- If you type the secret itself, it is kept in the analyzer's environment for this run only, as `ELA_<NAME>_<FIELD>` (for example `ELA_ELK_PROD_API_KEY` for the `api_key` of an integration named `elk-prod`), and the file stores `${ELA_ELK_PROD_API_KEY}`. The page then shows one PowerShell command per variable, such as `setx ELA_ELK_PROD_API_KEY "<value you entered>"`. Run it with your value so the integration still works after a restart.
+- Secrets are never shown again, logged or returned by the API. The page shows the `${VAR}` reference, or `********`. Leaving `********` in a field when you edit an integration keeps the stored secret.
+- A password inside a URL (`https://user:password@host`) is refused; use the user name and password fields.
+
+### Hand-off to ServiceNow and Teams
+
+On a resolution guide, users with the `engineer`, `sre` or `admin` role can share the diagnosis:
+
+- **Create ticket** creates one ServiceNow incident with the title, severity (as impact and urgency), category, service, client, probable root cause, confidence, impact, the reasons for the fix, the numbered resolution steps under the heading **FOR HUMAN EXECUTION ONLY — the analyzer has not run and will not run any of these steps**, the cited evidence, the hand-off note and a link back to the guide. While an earlier ticket for the same error is still open, it is returned instead of a duplicate.
+- **Post to Teams** posts the same diagnosis as an Adaptive Card to a channel.
+
+Both show a preview of exactly what will be sent first. Nothing is sent automatically, the analyzer never runs, schedules or triggers any step, and every hand-off is in the audit log. Earlier hand-offs are listed on the guide, and ServiceNow tickets can be refreshed to show their state and assignee.
+
+Configure them on the Integrations page (**ServiceNow incident (hand-off)** and **Microsoft Teams (hand-off)**) or in the config:
+
+```yaml
+handoff:
+  servicenow:
+    instance: ${SN_INSTANCE:-}          # dev316857 or https://dev316857.service-now.com
+    username: ${SN_USERNAME:-}          # a user with the itil role
+    password: ${SN_PASSWORD:-}          # or token: ${SN_TOKEN:-}
+    table: incident
+    assignment_group: ""                # default group
+    assignment_group_map: {}            # owner team (from the CMDB) -> group
+    caller_id: ""
+  teams:
+    webhook_url: ${TEAMS_WEBHOOK_URL:-}
+ui_url: http://localhost:8501           # the link in tickets and cards
+```
+
+To get a Teams webhook URL: in Teams, open the channel's **...** menu, choose **Workflows**, pick the template **Post to a channel when a webhook request is received**, choose the team and channel, and copy the URL it shows. Anyone with that URL can post to the channel, so the analyzer treats it as a secret. For your ServiceNow developer instance, see [Connecting your ServiceNow developer instance](servicenow-pdi.md).
+
+## AI model (Claude or local Ollama)
+
+A model is optional. Without one the analyzer runs in **evidence mode**: guides are built from the evidence alone, every claim is cited, and nothing leaves the machine. With a model, guides read better and borderline errors are classified more reliably.
+
+Choose the model on the **Integrations** page (AI model settings, admin only) or in the config's `llm:` section. **Test** sends one tiny request with the settings in the form and saves nothing; **Save** switches the running analyzer at once and stores the choice in `state\integrations.yaml` under `llm:`.
+
+**Claude (Anthropic API).** Choose provider **Claude**. The default model is `claude-opus-5-5`; `claude-sonnet-5-5` and `claude-haiku-5-5` cost less. The API key comes from the settings page or from the `ANTHROPIC_API_KEY` environment variable:
+
+```powershell
+$env:ANTHROPIC_API_KEY = "<your key>"; setx ANTHROPIC_API_KEY "<your key>"
+```
+
+A key typed on the settings page follows the same rule as other secrets: it is kept as `ELA_LLM_API_KEY` for this run, the file stores `${ELA_LLM_API_KEY}`, and the page shows the `setx` command to keep it. Claude needs the Anthropic SDK, which `start-demo.ps1` installs from `requirements.txt`; in another environment run `pip install anthropic`.
+
+```yaml
+llm:
+  provider: anthropic
+  model: claude-opus-5-5
+  api_key: ${ANTHROPIC_API_KEY}
+```
+
+**Ollama (local, no key).** Install [Ollama](https://ollama.com/download/windows), then pull a model:
+
+```powershell
+ollama pull llama3.1:8b
+```
+
+Choose provider **Ollama**, with API base `http://localhost:11434` and no key. The settings page lists the models you have pulled. Nothing leaves the machine.
+
+```yaml
+llm:
+  provider: ollama
+  model: ollama/llama3.1:8b
+  api_base: http://localhost:11434
+```
+
+**Fallback chain.** You can add fallback models on the same page (or under `llm_fallbacks:` in the config). They are tried in order when the main model does not answer: it is down, times out, or rejects the key. A model that fails is skipped for `cooldown_seconds` (default 120) and then tried again. A model that declines a request is not retried on another one. Mark a tier `privilege: minimal` to keep it away from tool use (no live platform queries) and to have its guides marked "verify first". The page shows each tier's state (ready, cooling down, switched off), and **Test** can check one tier at a time. Keys follow the same rule: a key typed for fallback 1 is kept as `ELA_LLM_FALLBACK_1_API_KEY`, and the file stores the reference. The fallback list in `state\integrations.yaml` replaces the config's list as a whole.
+
+```yaml
+llm_fallbacks:
+  - name: gateway
+    provider: openai_compatible
+    model: <model name on the gateway>
+    api_base: https://<gateway host>
+    api_key: ${ELA_GENAILAB_API_KEY}
+    ca_bundle: C:\certs\corporate-root.pem   # only behind a TLS-inspecting proxy
+    privilege: minimal
+  - name: local
+    provider: ollama
+    model: ollama/llama3.1:8b
+    api_base: http://localhost:11434
+```
+
+Whichever model you use, emails, card numbers, IBANs, tokens, keys, passwords and IP addresses are masked before any text is sent to it.
+
 ## Platform by platform
 
 ### Splunk Enterprise or Splunk Cloud
@@ -164,7 +265,9 @@ ServiceNow plays two roles, both read-only through the Table API (GET only):
 2. Set the user's time zone, or set `timezone` in the config to match it, because the Table API returns dates in the user's time zone.
 3. Configure the sections you need (both are in `config/live.example.yaml`): a `type: servicenow` entry under `sources:` for events, and one under `knowledge:` with `serves: [kb, incidents, cmdb, changes]` for the rest.
 
-To try it without touching a real instance, request a free Personal Developer Instance from the ServiceNow Developer Program and seed it with the demo knowledge. The seeding script shows what it would create and writes only with `--yes`:
+ServiceNow is also a hand-off target: **Create ticket** on a guide creates an incident with the diagnosis (see [Hand-off to ServiceNow and Teams](#hand-off-to-servicenow-and-teams)). That is the only write, and only when a person presses the button.
+
+To try it without touching a real instance, request a free Personal Developer Instance from the ServiceNow Developer Program and seed it with the demo knowledge; [Connecting your ServiceNow developer instance](servicenow-pdi.md) walks through it step by step. The seeding script shows what it would create and writes only with `--yes`:
 
 ```powershell
 python -m error_log_analyzer.demo.seed_servicenow --instance https://dev12345.service-now.com

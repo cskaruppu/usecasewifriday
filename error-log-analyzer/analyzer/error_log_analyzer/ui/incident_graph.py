@@ -37,7 +37,7 @@ html,body{margin:0;height:100%;background:transparent;color:var(--ink);
   font-weight:600;border:1px solid transparent;cursor:pointer;user-select:none;white-space:nowrap}
 .chip .n{font-weight:500;opacity:.8}
 .chip.off{opacity:.35}
-.rel{border-radius:4px;background:#f0efeb;color:var(--ink2);border-color:#dedbd2;
+.rel{border-radius:4px;background:#f0eee8;color:var(--ink2);border-color:var(--line);
   font-family:'JetBrains Mono',ui-monospace,Consolas,monospace;font-size:10.5px;font-weight:500}
 .sep{width:1px;height:18px;background:var(--line);margin:0 2px}
 .sp{flex:1}
@@ -94,12 +94,13 @@ svg.panning{cursor:grabbing}
 "use strict";
 const G = __GRAPH__;
 const LABEL = {
-  Service:      {fill:"#3f6fd1", stroke:"#2b52a3", text:"#ffffff", r:34},
-  ErrorTemplate:{fill:"#c2477a", stroke:"#93325b", text:"#ffffff", r:31},
-  Platform:     {fill:"#6ccfe6", stroke:"#3aa6c0", text:"#0f3a45", r:25},
-  Deployment:   {fill:"#ffc454", stroke:"#d79b1f", text:"#4a3400", r:28},
-  KBArticle:    {fill:"#8dcc93", stroke:"#5aa463", text:"#14401b", r:26},
-  Incident:     {fill:"#8a5bb8", stroke:"#66408f", text:"#ffffff", r:26}
+  // node labels take the UI's categorical chart palette (red and orange stay reserved for failure status)
+  Service:      {fill:"#257de0", stroke:"#1a5fae", text:"#ffffff", r:34},
+  ErrorTemplate:{fill:"#6a4ce2", stroke:"#4e33b8", text:"#ffffff", r:31},
+  Platform:     {fill:"#00b894", stroke:"#008a6e", text:"#053b2f", r:25},
+  Deployment:   {fill:"#f2a600", stroke:"#b97f00", text:"#3d2a00", r:28},
+  KBArticle:    {fill:"#008a17", stroke:"#006611", text:"#ffffff", r:26},
+  Incident:     {fill:"#ee7fac", stroke:"#c95a88", text:"#4a1029", r:26}
 };
 const STATUS = {
   origin:   {ring:"#dc3c3d", w:4,   dash:"",    badge:"ORIGIN"},
@@ -381,7 +382,7 @@ mkBtn("Details", () => { if (inspOpen) { inspOpen = false; insp.classList.add("h
   "Show or hide the properties panel");
 
 const lg = $("legend");
-const ring = (c, w, dash, fade) => '<svg width="18" height="18"><circle cx="9" cy="9" r="6" fill="' + (fade ? "#c9d4f0" : "#3f6fd1") +
+const ring = (c, w, dash, fade) => '<svg width="18" height="18"><circle cx="9" cy="9" r="6" fill="' + (fade ? "#bcd6f5" : "#257de0") +
   '" stroke="' + (c || "none") + '" stroke-width="' + w + '" stroke-dasharray="' + dash + '"/></svg>';
 const line = (c, dash, w) => '<svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="' + c + '" stroke-width="' + w +
   '" stroke-dasharray="' + dash + '"/></svg>';

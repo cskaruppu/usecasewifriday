@@ -35,7 +35,9 @@ def expand_env(value: Any) -> Any:
 
 
 class LLMConfig(BaseModel):
-    provider: str = "none"  # none | ollama | openai | azure | anthropic | litellm (any LiteLLM model string)
+    # none | anthropic | openai_compatible (a gateway, called with the OpenAI SDK) | ollama | openai | azure |
+    # litellm (any LiteLLM model string)
+    provider: str = "none"
     model: str = ""         # LiteLLM model name, e.g. "ollama/llama3.1:8b", "azure/<deployment>", "gpt-4o-mini"
     api_base: str | None = None
     api_key: str | None = None
@@ -48,6 +50,18 @@ class LLMConfig(BaseModel):
     # API may re-run a declined request on a fallback model (server-side fallbacks)
     effort: str = "high"
     fallbacks: bool = True
+    # one tier of the model chain (``llm`` first, then each of ``llm_fallbacks``)
+    name: str = ""                 # label shown in the UI and the audit trail
+    verify_tls: bool = True        # false only for a lab gateway you trust; prefer ca_bundle
+    ca_bundle: str | None = None   # PEM file with the corporate root CA (for a TLS-inspecting proxy)
+    # full: any task. minimal: no tool use (so no live platform queries from the Ask assistant), and its
+    # guides are capped at "verify first" so a person reviews them before acting
+    privilege: str = "full"
+    cooldown_seconds: int = 120    # after a failure, skip this tier for this long
+
+    @property
+    def tier_name(self) -> str:
+        return self.name or self.provider
 
     @property
     def enabled(self) -> bool:
@@ -116,6 +130,8 @@ class Settings(BaseModel):
     data_dir: str = "data"
     state_dir: str = "state"
     llm: LLMConfig = Field(default_factory=LLMConfig)
+    # tried in order when ``llm`` does not answer (down, timing out, rejecting the key)
+    llm_fallbacks: list[LLMConfig] = Field(default_factory=list)
     engine: EngineConfig = Field(default_factory=EngineConfig)
     security: SecurityConfig = Field(default_factory=SecurityConfig)
     masking: MaskingConfig = Field(default_factory=MaskingConfig)
@@ -162,9 +178,11 @@ def _entry_name(entry: dict[str, Any]) -> str:
 def merge_integrations(settings: Settings) -> None:
     """Merge the integrations saved from the UI (``settings.integrations_file``) into ``settings``.
 
-    The file has the same shape as the main config (``sources``, ``knowledge``, ``handoff``, ``llm``) and
-    holds ``${VAR}`` references instead of secrets; they are expanded here the same way. An entry from the
-    file replaces a config entry with the same name. A broken file is skipped with a warning.
+    The file has the same shape as the main config (``sources``, ``knowledge``, ``handoff``, ``llm``,
+    ``llm_fallbacks``) and holds ``${VAR}`` references instead of secrets; they are expanded here the same way,
+    inside lists too. An entry from the file replaces a config entry with the same name; ``llm`` keys override
+    the config's, and ``llm_fallbacks`` replaces the config's list as a whole. A broken file is skipped with a
+    warning.
     """
     path = settings.path(settings.integrations_file)
     if not path.is_file():
@@ -191,6 +209,9 @@ def merge_integrations(settings: Settings) -> None:
         llm = data.get("llm")
         llm_cfg = (LLMConfig.model_validate({**settings.llm.model_dump(), **llm})
                    if isinstance(llm, dict) and llm else settings.llm)
+        tiers = data.get("llm_fallbacks")  # replaces the config's tiers as a whole (an empty list clears them)
+        fallbacks = ([LLMConfig.model_validate(t) for t in tiers if isinstance(t, dict)]
+                     if isinstance(tiers, list) and "llm_fallbacks" in type(settings).model_fields else None)
     except Exception as exc:  # noqa: BLE001 - a bad integrations file must not stop the analyzer
         import logging
 
@@ -198,3 +219,5 @@ def merge_integrations(settings: Settings) -> None:
         return
     settings.sources, settings.knowledge = merged["sources"], merged["knowledge"]
     settings.handoff, settings.llm = handoff, llm_cfg
+    if fallbacks is not None:
+        settings.llm_fallbacks = fallbacks

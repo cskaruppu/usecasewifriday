@@ -1,0 +1,41 @@
+# Model chain: copy these two blocks into your config (for example config/live.example.yaml) in place of `llm:`.
+#
+# 1. The TCS GenAI Lab gateway answers first.
+# 2. If it does not answer (down, timing out, rejecting the key, a server error), your Claude API key answers.
+# 3. If neither answers, the local Ollama model answers, with minimal privilege:
+#    - it is never given tools, so it cannot run live Splunk / Elastic / Loki queries from the Ask assistant
+#      (Ask falls back to the offline planner instead);
+#    - a guide it writes is capped at "Verify first", so a person reviews it before acting.
+# A tier that fails is skipped for cooldown_seconds, then tried again. A refusal is never retried elsewhere.
+#
+# Keys are read from the environment, never from this file. In PowerShell (then open a new terminal):
+#   setx ELA_GENAILAB_API_KEY "<the key you were given for the event>"
+#   setx ANTHROPIC_API_KEY "<your Claude API key>"
+# Everything sent to any tier is masked first (emails, tokens, card numbers, IPs ...).
+
+llm:
+  name: genailab
+  provider: openai_compatible            # called with the OpenAI SDK, like langchain's ChatOpenAI
+  api_base: https://genailab.tcs.in
+  model: "azure_ai/Claude Opus 4.6"       # sent exactly as written
+  api_key: ${ELA_GENAILAB_API_KEY}
+  timeout_seconds: 60
+  cooldown_seconds: 120
+  # The gateway may present a corporate certificate. Best: point ca_bundle at that root CA (PEM).
+  # Only if you cannot get it and you trust the network: verify_tls: false (the Settings page shows a warning).
+  ca_bundle: null
+  verify_tls: true
+
+llm_fallbacks:
+  - name: claude
+    provider: anthropic
+    model: claude-opus-5-5
+    api_key: ${ANTHROPIC_API_KEY}
+    effort: high
+    timeout_seconds: 120
+  - name: local-ollama
+    provider: ollama
+    model: ollama/llama3.1:8b              # ollama pull llama3.1:8b
+    api_base: http://localhost:11434
+    privilege: minimal
+    timeout_seconds: 180

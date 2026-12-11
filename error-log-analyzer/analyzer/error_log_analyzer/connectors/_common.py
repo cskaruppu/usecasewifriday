@@ -318,6 +318,7 @@ def filter_events(events: list[LogEvent], query: LogQuery, *, window: bool = Tru
     want_levels = set(normalize_levels(query.levels)) if (levels and query.levels) else None
     want_services = {s.lower() for s in query.services} if (services and query.services) else None
     needle = query.text.lower() if (text and query.text) else None
+    any_of = [t.lower() for t in query.text_any if t] if text else []
     traces = [t for t in query.trace_ids if t] if trace_ids else []
     out = []
     for ev in events:
@@ -330,6 +331,10 @@ def filter_events(events: list[LogEvent], query: LogQuery, *, window: bool = Tru
         if needle is not None:
             hay = "\n".join(x for x in (ev.message, ev.stack_trace or "", ev.raw or "") if x).lower()
             if needle not in hay:
+                continue
+        if any_of:
+            hay = "\n".join(x for x in (ev.message, ev.stack_trace or "", ev.raw or "") if x).lower()
+            if not any(t in hay for t in any_of):
                 continue
         if traces and ev.trace_id not in traces:
             blob = f"{ev.message}\n{ev.raw or ''}"

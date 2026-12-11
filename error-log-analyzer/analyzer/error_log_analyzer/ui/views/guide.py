@@ -11,13 +11,17 @@ from error_log_analyzer.ui.components import (
     cited_ids,
     cites,
     confidence_meter,
+    decision_strip,
+    deployment_marker,
     empty_state,
     esc,
     hhmm,
     icon,
     impact_panel,
+    k8s_panel,
     log_view,
     notice,
+    novelty_chip,
     num,
     page_header,
     platform_badge,
@@ -26,13 +30,20 @@ from error_log_analyzer.ui.components import (
     sev_chip,
     severity_explainer,
     show,
+    similar_summary,
     trend_chip,
 )
+
+try:  # the interactive service map (Neo4j-style); the static blast-radius path is the fallback
+    from error_log_analyzer.ui.incident_graph import render_incident_graph
+except Exception:  # noqa: BLE001
+    render_incident_graph = None
 
 meta = st.session_state["meta"]
 colors = service_colors(meta["services"])
 svc = None if st.session_state.get("service", "All applications") == "All applications" else st.session_state["service"]
-rows = client.safe(client.get, "/clusters", service=svc, window=max(st.session_state.get("window", 60), 1440)) or []
+rows = [r for r in client.safe(client.get, "/clusters", service=svc, window=max(st.session_state.get("window", 60), 1440))
+        or [] if client.in_tenant(r)]
 options = [r["cluster_id"] for r in rows]
 labels = {r["cluster_id"]: f"{r['cluster_id']} · {r['service']} · {r['template'][:56]}" for r in rows}
 wanted = st.query_params.get("cluster") or st.session_state.get("cluster")
@@ -40,7 +51,7 @@ if wanted and wanted not in options:
     options.insert(0, wanted)
     labels[wanted] = wanted
 if not options:
-    page_header("Resolution guide", "A cited, confidence-scored guide for one error template.")
+    page_header("Incident workspace", "Everything about one incident: evidence, service map, SLA risk and a cited guide.")
     empty_state("fact_check", "No error templates yet", "Open Live triage once logs arrive, or upload a file in "
                 "Upload and analyze.")
     st.stop()
@@ -61,7 +72,7 @@ with top_l:
     heading = ((g or {}).get("summary") or c.get("template") or cid).strip()
     if len(heading) > 150:
         heading = heading[:147].rstrip() + "…"
-    page_header(heading, crumbs=["Operate", "Live triage", f"{cid} · {c.get('service', '')}"])
+    page_header(heading, crumbs=["Operate", "Incident workspace", f"{cid} · {c.get('service', '')}"])
 
 if g is None:
     st.html(f'<div class="chips" style="margin:6px 0 14px 0">{sev_chip(severity, True)}'
@@ -104,14 +115,22 @@ dep = d.get("deployment") or {}
 gen = g.get("generated_by") or "evidence"
 chip_row = [sev_chip(severity, True), chip(g.get("category") or "Unclassified", "outline", "category"),
             band_chip(conf.get("band"), score)]
+nov = d.get("novelty") or {}
+if nov.get("status") in ("new", "new_known"):
+    chip_row.append(novelty_chip(nov["status"]))
 if d.get("new_since_deploy") and dep:
     chip_row.append(chip(f"New since {dep.get('version')}", "accent", "new_releases"))
+if d.get("client"):
+    chip_row.append(chip(d["client"], "outline", "apartment", title="Client (tenant)"))
 impact = d.get("impact") or {}
 if impact.get("trend"):
     chip_row.append(trend_chip(impact["trend"]))
 chip_row.append(chip("Written by LLM" if gen.startswith("llm") else "Evidence mode · no LLM", "neutral", "psychology",
                      title=gen))
 st.html(f'<div class="chips" style="margin:2px 0 12px 0">{"".join(chip_row)}</div>')
+mark = deployment_marker(d.get("deployment_marker"), dep)
+if mark:
+    st.html(mark)
 
 if d.get("injection"):
     pats = ", ".join((d["injection"] or {}).get("patterns", []))
@@ -120,11 +139,19 @@ if d.get("injection"):
 
 with st.container(horizontal=True, key="guide_actions"):
     if client.can("feedback"):
-        if st.button("Accept", type="secondary" if low else "primary", icon=":material/thumb_up:"):
-            out = client.safe(client.post, f"/clusters/{cid}/feedback", {"action": "accept"})
-            if out:
-                st.toast("Accepted. A KB draft was created for review." if out.get("draft") else "Accepted.",
-                         icon=":material/check:")
+        with st.popover("Accept", type="secondary" if low else "primary", icon=":material/thumb_up:"):
+            st.caption("Accepting records that the guide was right. It also feeds the time-saved figure in Insights.")
+            manual = st.number_input("Without this guide, how long would the diagnosis have taken? (minutes, optional)",
+                                     min_value=0, max_value=10080, value=None, step=5, placeholder="e.g. 90",
+                                     key=f"manual_{cid}")
+            if st.button("Accept guide", type="primary", icon=":material/check:", key=f"accept_{cid}"):
+                body = {"action": "accept"}
+                if manual is not None:
+                    body["manual_minutes"] = manual
+                out = client.safe(client.post, f"/clusters/{cid}/feedback", body)
+                if out:
+                    st.toast("Accepted. A KB draft was created for review." if out.get("draft") else "Accepted.",
+                             icon=":material/check:")
         with st.popover("Correct", icon=":material/edit:"):
             cat = st.selectbox("Right category", meta["categories"],
                                index=meta["categories"].index(g["category"]) if g.get("category") in meta["categories"] else 0)
@@ -143,6 +170,26 @@ with st.container(horizontal=True, key="guide_actions"):
     if client.can("analyze") and st.button("Regenerate", icon=":material/refresh:"):
         client.safe(client.post, f"/clusters/{cid}/guide")
         st.rerun()
+    if client.can("kb_propose"):
+        with st.popover("Propose KB update", icon=":material/edit_note:"):
+            st.caption("Suggest a new or corrected knowledge article from this incident. A knowledge manager reviews "
+                       "it before anything is published.")
+            kb_title = st.text_input("Title", value=(g.get("summary") or "")[:120], key=f"kbt_{cid}")
+            steps_txt = "\n".join(f"{i}. {s_.get('action')}" for i, s_ in enumerate(g.get("resolution_steps") or [], 1))
+            kb_body = st.text_area("What should the article say?", height=180, key=f"kbb_{cid}",
+                                   value=f"Symptom: {c.get('template', '')}\n\nCause: {g.get('probable_root_cause') or ''}"
+                                         f"\n\nSteps:\n{steps_txt}")
+            if st.button("Send for review", type="primary", icon=":material/send:", key=f"kbs_{cid}"):
+                try:
+                    client.post("/kb/drafts", {"cluster_id": cid, "title": kb_title, "body": kb_body,
+                                               "category": g.get("category"), "apps": [c.get("service")]})
+                except client.ApiError as exc:
+                    if exc.status in client.NOT_LIVE:
+                        st.info("Knowledge proposals are not available on this API build yet.", icon=":material/info:")
+                    else:
+                        st.error(exc.detail, icon=":material/error:")
+                else:
+                    st.toast("Sent to the knowledge managers' review queue.", icon=":material/send:")
     with st.popover("Developer handoff", icon=":material/content_copy:"):
         st.caption("Plain-text note for the owning team's ticket. Copy with the icon at the top right.")
         st.code(g.get("handoff_note") or f"{g.get('summary')}\nTemplate {cid}", language=None, wrap_lines=True)
@@ -155,6 +202,11 @@ if low:
 elif conf.get("band") == "medium":
     notice("serious", "rule", f"<b>Medium confidence ({score:.2f}): verify first.</b> Run the read-only checks and "
            "confirm the cause before any change step.")
+
+# -- decision strip: who acts, SLA risk, seen before -----------------------------------------------------------------
+strip_html = decision_strip(d.get("routing"), d.get("sla"), d.get("novelty"), d.get("similar"))
+if strip_html:
+    st.html(strip_html)
 
 # -- assessment strip: why this severity, if not fixed, how sure ------------------------------------------------------
 sev_html = severity_explainer(d.get("severity_detail"), severity)
@@ -171,6 +223,26 @@ st.html(f'<div style="display:grid;grid-template-columns:{cols_css};gap:14px;'
         f'align-items:stretch;margin:6px 0 2px 0" class="strip">{"".join(strip)}</div>'
         '<style>.strip > .card {height: 100%; box-sizing: border-box;}</style>')
 
+# -- service map: where it started and how it spread (full width) ------------------------------------------------------
+corr = d.get("correlation") or {}
+method = corr.get("method")
+map_tag = ""
+if method == "time+dependency":
+    map_tag = chip("Probable, not proven", "warning", "help", title="No shared trace ids; linked by timing and the CMDB")
+elif method in ("trace", "trace+time"):
+    map_tag = chip(f"{num(corr.get('traces'))} shared traces", "outline", "link")
+graph = d.get("graph")
+if render_incident_graph is not None and graph and len(graph.get("nodes") or []) >= 2:
+    st.html(f'<div class="svcmap-h"><span class="t">{icon("hub")}Service map: where it started and how it spread</span>'
+            f'<span class="s">topology and dependency view · drag nodes, scroll to zoom, click for properties</span>'
+            f'<span class="r">{map_tag}</span></div>')
+    render_incident_graph(graph, height=580, key=cid)
+else:
+    path = blast_radius(corr, colors, targets)
+    if path:
+        show(card(path, "Service map: where it started and how it spread", ic="hub",
+                  sub="origin → affected services, first error per hop", right=map_tag))
+
 main, side = st.columns([1.9, 1], gap="medium")
 
 with main:
@@ -178,17 +250,6 @@ with main:
         show(card(f'<div class="claim" style="grid-template-columns:34px minmax(0,1fr)"><span class="lbl">RC</span>'
                   f'<div class="rootcause">{rich(g["probable_root_cause"], targets)}</div></div>',
                   "Probable root cause", ic="target"))
-
-    path = blast_radius(d.get("correlation"), colors, targets)
-    if path:
-        corr = d.get("correlation") or {}
-        method = corr.get("method")
-        tag = ""
-        if method == "time+dependency":
-            tag = chip("Probable, not proven", "warning", "help", title="No shared trace ids; linked by timing and the CMDB")
-        elif method in ("trace", "trace+time"):
-            tag = chip(f"{num(corr.get('traces'))} shared traces", "outline", "link")
-        show(card(path, "Blast radius", ic="hub", sub="origin → affected services, first error per hop", right=tag))
 
     reasons = g.get("fix_rationale") or []
     if reasons:
@@ -210,6 +271,13 @@ with main:
         show(card("".join(rows_h), "Hypotheses" if not low else "Hypotheses to test", ic="psychology_alt",
                   sub="ranked; chips link to the cited log lines"))
 
+    k8s = d.get("k8s")
+    k8s_html = k8s_panel(k8s, targets)
+    if k8s_html:
+        show(card(k8s_html, "Kubernetes", ic="deployed_code", sub="pods, restarts and OOMKilled around the incident"))
+    elif k8s is not None:
+        st.html(f'<div class="oneline">{icon("deployed_code")}No Kubernetes fields in these logs.</div>')
+
 with side:
     incs = d.get("incidents") or []
     if incs:
@@ -220,10 +288,10 @@ with side:
             items.append(f'<div class="cm-sig"><span class="nm">{cite_chip(inc.get("id"))} {esc(inc.get("title"))}</span>'
                          f'<span class="val muted" style="font-weight:500;font-size:12px">{float(inc.get("relevance") or 0):.2f}</span>'
                          f'<span class="note">{esc(opened)}{esc(mttr)}<br>{esc((inc.get("resolution") or "")[:180])}</span></div>')
-        body = "".join(items)
+        body = similar_summary(d.get("similar")) + "".join(items)
     else:
         body = '<div class="muted" style="font-size:13px">No similar resolved incident found.</div>'
-    show(card(body, "Similar incidents", ic="history", sub="relevance"))
+    show(card(body, "Similar incidents", ic="history", sub="how it was fixed before, and how long it took"))
 
     kb = d.get("kb") or []
     if kb:
@@ -241,6 +309,7 @@ with side:
     first = c.get("first_seen_str") or ""
     last = c.get("last_seen_str") or ""
     ctx = [
+        ("Client", esc(d.get("client") or "–")),
         ("Application", f'{esc(c.get("service"))}{" · " + esc(app["display_name"]) if app.get("display_name") else ""}'),
         ("Owner team", esc(app.get("owner_team") or "unknown")),
         ("Criticality", f"Tier {app['criticality']}" if app.get("criticality") else "unknown"),
@@ -284,8 +353,9 @@ if steps:
     verify = (f'<div class="verify">{icon("task_alt")}<div><b>Verify</b> · {rich(g["verification"], targets)}</div></div>'
               if g.get("verification") else "")
     show(card("".join(srows) + verify, "Resolution steps" if not low else "Suggested diagnostics", ic="checklist",
-              sub=f"{len(steps) - n_change} read-only checks · {n_change} change steps",
-              right=chip("Advice only · nothing is executed", "neutral", "visibility")))
+              sub=f"{len(steps) - n_change} read-only checks · {n_change} change steps · the analyzer runs nothing",
+              right=chip("For human execution only", "neutral", "front_hand",
+                         title="Advice only: the analyzer has no write access and never runs a step")))
 elif g.get("verification"):
     show(card(f'<div class="verify">{icon("task_alt")}<div><b>Verify</b> · {rich(g["verification"], targets)}</div></div>',
               "Verification", ic="task_alt"))
@@ -293,8 +363,13 @@ elif g.get("verification"):
 if lines:
     st.html(f'<div class="card-h" style="margin:16px 0 8px 0"><span class="t" style="font-size:15.5px">'
             f'{icon("receipt_long")}Evidence in the log</span><span class="s">labels in the margin name the claim that '
-            f'cites the line: RC root cause · H hypothesis · F why this fix · S step · BR blast radius</span></div>')
-    log_view(lines, refs, colors)
+            f'cites the line: RC root cause · H hypothesis · F why this fix · S step · BR service map</span></div>')
+    links = d.get("links") or {}
+    log_view(lines, refs, colors, links=links, key=f"logv_{cid}")
+    if links:
+        plats = sorted({v.get("platform") for v in links.values() if v.get("platform")})
+        st.caption(f"Each linked line opens the same search in {', '.join(plats)} (or copies the query), so the evidence "
+                   "can be checked on the source platform.")
     if not client.can("view_raw"):
         st.caption("Your role sees this template's own lines only; surrounding context lines need an engineer role.")
 

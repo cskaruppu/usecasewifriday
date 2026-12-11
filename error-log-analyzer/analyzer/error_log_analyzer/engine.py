@@ -29,6 +29,7 @@ from error_log_analyzer.config import Settings
 from error_log_analyzer.connectors.base import LogSource
 from error_log_analyzer.connectors.registry import build_source
 from error_log_analyzer.incident_graph import build_incident_graph
+from error_log_analyzer.knowledge.local import parse_kb_markdown
 from error_log_analyzer.ops.workspace import novelty, route, workspace_extras
 from error_log_analyzer.knowledge.registry import build_providers
 from error_log_analyzer.models import (CATEGORIES, LEVEL_RANK, AppMeta, Deployment, Incident, KBArticle, LogEvent, LogQuery,
@@ -93,6 +94,18 @@ def first_sentence(text: str, limit: int = 220) -> str:
     return re.split(r"(?<=[.!?])\s", text)[0].rstrip(".")[:limit]
 
 
+def _clip(text: str, limit: int) -> str:
+    """Shorten at a sentence (or word) boundary, never mid-word."""
+    text = " ".join((text or "").split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    end = max(cut.rfind(". "), cut.rfind("? "), cut.rfind("! "))
+    if end >= limit * 0.5:
+        return cut[:end + 1]
+    return cut[:cut.rfind(" ")].rstrip(",;:") + " ..."
+
+
 def _guide_or_none(row: dict[str, Any] | None) -> ResolutionGuide | None:
     if not row or not row.get("json"):
         return None
@@ -109,7 +122,7 @@ class Engine:
         self.store = Store(state / "analyzer.db")
         self.masker = Masker(settings.masking.mask_ips, settings.masking.presidio)
         self.clusters = ClusterEngine(self.store, state)
-        self.llm = LLMClient(settings.llm, self.store)
+        self.llm = LLMClient(settings.llm, self.store, fallbacks=settings.llm_fallbacks)
         self.sources: dict[str, LogSource] = {}
         self.source_errors: dict[str, str] = {}
         for entry in settings.sources:
@@ -161,6 +174,16 @@ class Engine:
             except Exception as exc:  # noqa: BLE001
                 p.last_error = f"{type(exc).__name__}: {exc}"
                 log.warning("Provider %s failed: %s", p.name, p.last_error)
+        # knowledge updates engineers proposed and a knowledge manager approved
+        approved = self.settings.path(self.settings.knowledge_governance.approved_dir)
+        if approved.is_dir():
+            for path in sorted(approved.glob("*.md")):
+                try:
+                    a = parse_kb_markdown(path.read_text(encoding="utf-8"), source="approved update")
+                    if a.id:
+                        articles[a.id] = a
+                except (OSError, ValueError) as exc:
+                    log.warning("Approved KB update %s unreadable: %s", path.name, exc)
         self.articles, self.incidents, self.apps = articles, incidents, apps
         self.index.rebuild(list(articles.values()), list(incidents.values()))
         for d in deps:
@@ -201,6 +224,15 @@ class Engine:
             return app.client
         return self.store.scalar("SELECT tenant FROM events WHERE service = ? AND tenant IS NOT NULL "
                                  "ORDER BY ts DESC LIMIT 1", (service,), default="") or ""
+
+    @staticmethod
+    def scope_sql(scope: set[str] | None, col: str = "service") -> tuple[str, list[Any]]:
+        """SQL fragment limiting ``col`` to the services in ``scope`` (None = no limit)."""
+        if scope is None:
+            return "", []
+        if not scope:
+            return " AND 0", []
+        return f" AND {col} IN ({','.join('?' * len(scope))})", sorted(scope)
 
     def scope_services(self, tenants: tuple[str, ...] | list[str] | None) -> set[str] | None:
         """Services a user limited to ``tenants`` may see; None means no limit."""
@@ -1054,7 +1086,7 @@ class Engine:
         return {"high": "Guide ready", "medium": "Verify first", "low": "Escalated"}.get(band or "", "Analyzing")
 
     def list_clusters(self, service: str | None = None, window_minutes: int = 60, only_new: bool = False,
-                      limit: int = 300) -> list[dict[str, Any]]:
+                      limit: int = 300, scope: set[str] | None = None) -> list[dict[str, Any]]:
         now = to_epoch(self.now())
         start = now - window_minutes * 60
         sql = "SELECT * FROM clusters WHERE last_seen >= ?"
@@ -1062,6 +1094,9 @@ class Engine:
         if service:
             sql += " AND service = ?"
             params.append(service)
+        scope_sql, scope_params = self.scope_sql(scope)
+        sql += scope_sql
+        params += scope_params
         rows = self.store.query(sql + " ORDER BY priority DESC LIMIT ?", [*params, limit])
         if not rows:
             return []
@@ -1103,7 +1138,8 @@ class Engine:
             })
         return out
 
-    def timeline(self, service: str | None = None, window_minutes: int = 60) -> dict[str, Any]:
+    def timeline(self, service: str | None = None, window_minutes: int = 60,
+                 scope: set[str] | None = None) -> dict[str, Any]:
         now = to_epoch(self.now())
         start = now - window_minutes * 60
         sql = ("SELECT CAST(ts / 60 AS INTEGER) AS minute, service, COUNT(*) AS n FROM events "
@@ -1112,8 +1148,10 @@ class Engine:
         if service:
             sql += " AND service = ?"
             params.append(service)
-        rows = self.store.query(sql + " GROUP BY minute, service ORDER BY minute", params)
-        deps = self.store.query("SELECT * FROM deployments WHERE ts >= ? ORDER BY ts", (start,))
+        scope_sql, scope_params = self.scope_sql(scope)
+        rows = self.store.query(sql + scope_sql + " GROUP BY minute, service ORDER BY minute", params + scope_params)
+        deps = self.store.query("SELECT * FROM deployments WHERE ts >= ?" + scope_sql + " ORDER BY ts",
+                                [start, *scope_params])
         return {
             "start": from_epoch(start).isoformat(), "end": from_epoch(now).isoformat(),
             "points": [{"time": from_epoch(r["minute"] * 60).isoformat(), "service": r["service"], "errors": r["n"]}
@@ -1123,11 +1161,14 @@ class Engine:
                             for d in deps if not service or d["service"] == service],
         }
 
-    def release_guard(self, window_minutes: int = 180, compare_minutes: int = 15) -> list[dict[str, Any]]:
+    def release_guard(self, window_minutes: int = 180, compare_minutes: int = 15,
+                      scope: set[str] | None = None) -> list[dict[str, Any]]:
         """For each recent deployment: error rate before vs after, and templates first seen with the new version."""
         now = to_epoch(self.now())
         out = []
-        for d in self.store.query("SELECT * FROM deployments WHERE ts >= ? ORDER BY ts DESC", (now - window_minutes * 60,)):
+        scope_sql, scope_params = self.scope_sql(scope)
+        for d in self.store.query("SELECT * FROM deployments WHERE ts >= ?" + scope_sql + " ORDER BY ts DESC",
+                                  [now - window_minutes * 60, *scope_params]):
             ts, svc = d["ts"], d["service"]
             after_span = max(60.0, min(compare_minutes * 60, now - ts))
             before = self.store.scalar("SELECT COUNT(*) FROM events WHERE service = ? AND level_rank >= ? AND ts >= ? "
@@ -1171,17 +1212,20 @@ class Engine:
                         "history": had_history})
         return out
 
-    def overview(self, service: str | None = None, window_minutes: int = 60) -> dict[str, Any]:
+    def overview(self, service: str | None = None, window_minutes: int = 60,
+                 scope: set[str] | None = None) -> dict[str, Any]:
         now = to_epoch(self.now())
         start = now - window_minutes * 60
         svc_sql, svc_params = (" AND service = ?", [service]) if service else ("", [])
+        scope_sql, scope_params = self.scope_sql(scope)
+        svc_sql, svc_params = svc_sql + scope_sql, svc_params + scope_params
         errors = self.store.scalar(f"SELECT COUNT(*) FROM events WHERE ts >= ? AND level_rank >= ?{svc_sql}",
                                    [start, LEVEL_RANK["ERROR"], *svc_params], default=0)
         prev = self.store.scalar(f"SELECT COUNT(*) FROM events WHERE ts >= ? AND ts < ? AND level_rank >= ?{svc_sql}",
                                  [start - window_minutes * 60, start, LEVEL_RANK["ERROR"], *svc_params], default=0)
-        clusters = self.list_clusters(service, window_minutes)
+        clusters = self.list_clusters(service, window_minutes, scope=scope)
         new = [c for c in clusters if c["new_since_deploy"]]
-        deps = self.timeline(service, window_minutes)["deployments"]
+        deps = self.timeline(service, window_minutes, scope=scope)["deployments"]
         return {
             "now": from_epoch(now).isoformat(), "errors": errors, "errors_prev": prev,
             "active_clusters": len(clusters), "new_since_deploy": len(new),
@@ -1248,16 +1292,17 @@ class Engine:
     # -- feedback and learning ---------------------------------------------
 
     def feedback(self, cluster_id: str, user: str, action: str, category: str | None = None,
-                 note: str | None = None) -> dict[str, Any]:
+                 note: str | None = None, manual_minutes: float | None = None) -> dict[str, Any]:
         c = self.store.one("SELECT * FROM clusters WHERE cluster_id = ?", (cluster_id,))
         if not c:
             raise KeyError(cluster_id)
         guide, grow = self.latest_guide(cluster_id)
         score = guide.confidence.score if guide and guide.confidence else None
         band = guide.confidence.band if guide and guide.confidence else None
-        self.store.execute("INSERT INTO feedback(cluster_id, guide_key, user, action, category, note, score, band, ts)"
-                           " VALUES (?,?,?,?,?,?,?,?,?)", (cluster_id, grow["cache_key"] if grow else None, user,
-                                                           action, category, note, score, band, time.time()))
+        self.store.execute("INSERT INTO feedback(cluster_id, guide_key, user, action, category, note, score, band, ts,"
+                           " manual_minutes) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                           (cluster_id, grow["cache_key"] if grow else None, user, action, category, note, score,
+                            band, time.time(), manual_minutes))
         result: dict[str, Any] = {"ok": True}
         if action == "correct" and category:
             if category not in CATEGORIES:
@@ -1305,13 +1350,23 @@ class Engine:
     # -- knowledge views ---------------------------------------------------
 
     def kb_search(self, q: str, top_k: int = 8) -> list[dict[str, Any]]:
+        """One search across runbooks, the known-error database (KB) and past incidents / RCAs."""
         out = []
         for h in self.index.search_text(q, top_k=top_k):
             o = h.doc.obj
-            out.append({"id": h.doc.id, "kind": h.doc.kind, "title": h.doc.title, "category": h.doc.category,
+            if isinstance(o, Incident):
+                kind = "rca"
+            elif h.doc.id.startswith("RB-") or {"runbook", "rollback"} & {t.lower() for t in getattr(o, "tags", [])}:
+                kind = "runbook"
+            else:
+                kind = "known_error"
+            out.append({"id": h.doc.id, "kind": kind, "title": h.doc.title, "category": h.doc.category,
                         "relevance": h.relevance, "source": getattr(o, "source", ""), "url": getattr(o, "url", None),
-                        "summary": (getattr(o, "cause", "") or getattr(o, "resolution", ""))[:300]})
-        return out
+                        "summary": _clip(getattr(o, "cause", "") or getattr(o, "resolution", "") or
+                                         getattr(o, "symptoms", ""), 300),
+                        "updated_at": o.updated_at.isoformat() if getattr(o, "updated_at", None) else None,
+                        "minutes_to_resolve": getattr(o, "minutes_to_resolve", None)})
+        return sorted(out, key=lambda r: -(r["relevance"] or 0))
 
     def kb_gaps(self, window_minutes: int = 24 * 60) -> list[dict[str, Any]]:
         out = []
@@ -1402,7 +1457,10 @@ class Engine:
     def search_logs(self, *, service: str | None = None, text: str | None = None, env: str | None = None,
                     level: str | None = None, start: datetime | None = None, end: datetime | None = None,
                     trace_id: str | None = None, cluster_id: str | None = None, live: bool = False,
-                    max_rows: int = 2000) -> dict[str, Any]:
+                    max_rows: int = 2000, services: list[str] | None = None,
+                    text_any: list[str] | None = None) -> dict[str, Any]:
+        """``services`` limits the search to those services (a client's, or a user's tenants);
+        ``text_any`` matches any of several phrasings ("timeout", "timed out")."""
         end = end or self.now()
         start = start or end - timedelta(hours=24)
         queries: list[dict[str, Any]] = []
@@ -1413,6 +1471,11 @@ class Engine:
             sql += " AND service = ?"
             params.append(service)
             desc.append(f"service={service}")
+        if services is not None and not service:
+            frag, extra = self.scope_sql(set(services))
+            sql += frag
+            params += extra
+            desc.append(f"service in ({', '.join(sorted(services))})" if services else "no services in scope")
         if env:
             sql += " AND LOWER(env) = LOWER(?)"
             params.append(env)
@@ -1433,13 +1496,18 @@ class Engine:
             sql += " AND message LIKE ?"
             params.append(f"%{text}%")
             desc.append(f'text~"{text}"')
+        if text_any:
+            sql += " AND (" + " OR ".join("message LIKE ?" for _ in text_any) + ")"
+            params += [f"%{t}%" for t in text_any]
+            desc.append("text~(" + " | ".join(f'"{t}"' for t in text_any) + ")")
         rows = self.store.query(sql + " ORDER BY ts LIMIT ?", [*params, max_rows])
         queries.append({"system": "Analyzer store (ingested, masked events)", "query": "; ".join(desc), "rows": len(rows)})
         if live:
             for name, src in self.sources.items():
                 if not src.enabled or src.type == "file":
                     continue
-                q = LogQuery(start=start, end=end, services=[service] if service else [], text=text,
+                q = LogQuery(start=start, end=end, services=[service] if service else sorted(services or []), text=text,
+                             text_any=list(text_any or []),
                              trace_ids=[trace_id] if trace_id else [], env=env, max_rows=min(max_rows, 1000),
                              levels=[lv for lv in ("WARN", "ERROR", "FATAL")
                                      if LEVEL_RANK[lv] >= LEVEL_RANK.get((level or "").upper(), 0)] if level else [])

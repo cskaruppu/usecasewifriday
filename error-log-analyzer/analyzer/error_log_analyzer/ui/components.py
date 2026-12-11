@@ -321,6 +321,10 @@ div[data-testid="stVerticalBlockBorderWrapper"] {background: var(--surface); bor
   border-color: var(--line-strong); box-shadow: 0 1px 1px rgba(27,26,23,.04);}
 [data-testid="stBaseButton-secondary"]:hover, [data-testid="stPopoverButton"]:hover {border-color: var(--accent);
   color: var(--accent); background: var(--surface);}
+[data-testid="stPopoverButton"][kind="primary"] {background: var(--accent); border-color: var(--accent); color: #fff;
+  font-weight: 600; box-shadow: 0 1px 0 rgba(255,255,255,.12) inset, 0 1px 2px rgba(28,44,122,.25);}
+[data-testid="stPopoverButton"][kind="primary"]:hover {background: var(--accent-700); border-color: var(--accent-700);
+  color: #fff;}
 [data-testid="stWidgetLabel"] p {font-size: 12.5px; font-weight: 600; color: var(--ink-2);}
 [data-testid="stExpander"] details {background: var(--surface); border-color: var(--line); border-radius: var(--r-md);}
 [data-testid="stExpander"] summary p {font-weight: 600;}
@@ -357,6 +361,7 @@ div[data-testid="stToast"] {border-radius: var(--r-md); box-shadow: var(--shadow
 [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {gap: .35rem;}
 [data-testid="stSidebar"] .st-key-signout button {color: var(--shell-ink-2); padding: 0; min-height: 0;}
 [data-testid="stSidebar"] [data-testid="stExpander"] details {background: var(--shell-2); border-color: var(--shell-line);}
+.sbfocus {font-size: 11.5px; color: var(--shell-ink-2); line-height: 1.45; margin: -4px 2px 2px 2px;}
 [data-testid="stSidebar"] [data-testid="stCaptionContainer"], [data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {color: var(--shell-ink-2); opacity: 1;}
 [data-testid="stSidebar"] [data-testid="stExpander"] button[kind="secondary"] {background: var(--shell); color: var(--shell-ink); border-color: var(--shell-line);}
 [data-testid="stSidebar"] [data-testid="stExpander"] button[kind="secondary"]:hover {border-color: var(--shell-accent); color: #ffffff;}
@@ -704,6 +709,74 @@ table.dt td.go .ms {color: var(--line-strong); font-size: 20px; transition: tran
 .demo-ids {font-size: 12px; color: var(--ink-2); background: var(--surface-2); border: 1px solid var(--line);
   border-radius: var(--r-sm); padding: 10px 12px; line-height: 1.6;}
 .demo-ids code {font-size: 11.5px;}
+/* ---------- incident workspace: decision strip, SLA, routing, novelty ---------- */
+.tag.solid {background: var(--accent); color: #fff; border-color: var(--accent);}
+.tag.line {background: var(--surface); color: var(--ink-2); border-color: var(--line-strong);}
+.decide {display: grid; grid-template-columns: 1.05fr 1.35fr 1fr; gap: 0; background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-1); margin: 4px 0 14px 0;}
+.decide > div {padding: 13px 16px 14px 16px; border-left: 1px solid var(--line); min-width: 0;}
+.decide > div:first-child {border-left: 0;}
+.decide .dh {display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--ink-3); margin-bottom: 8px;}
+.decide .dh .r {margin-left: auto; letter-spacing: 0; text-transform: none;}
+.decide .big {font-size: 15px; font-weight: 650; color: var(--ink); line-height: 1.35;}
+.decide .why {font-size: 12.5px; color: var(--ink-2); line-height: 1.5; margin-top: 4px;}
+.decide .foot {font-size: 11.5px; color: var(--ink-3); margin-top: 8px; line-height: 1.45;}
+.slabar {position: relative; height: 12px; background: var(--sunken); border-radius: 3px; margin: 26px 0 6px 0;}
+.slabar .age {position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink-2); border-radius: 3px 0 0 3px;}
+.slabar .rest {position: absolute; top: 0; bottom: 0; border-radius: 0 3px 3px 0;
+  background: repeating-linear-gradient(135deg, var(--accent-200) 0 4px, var(--accent-100) 4px 8px);}
+.slabar.at-risk .rest {background: repeating-linear-gradient(135deg, #efd995 0 4px, #fdf5dc 4px 8px);}
+.slabar.breach .rest {background: repeating-linear-gradient(135deg, #f4c4c4 0 4px, #fdecec 4px 8px);}
+.slabar .tgt {position: absolute; top: -20px; bottom: -3px; width: 2px; background: var(--ink); transform: translateX(-1px);}
+.slabar .tgt b {position: absolute; top: -1px; left: 50%%; transform: translateX(-50%%); font-size: 10.5px; font-weight: 700;
+  white-space: nowrap; color: var(--ink); background: var(--surface); padding: 0 3px; line-height: 1.3;}
+.slaleg {display: flex; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--ink-2);}
+.slaleg i {display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px;}
+.slaleg i.a {background: var(--ink-2);}
+.slaleg i.e {background: repeating-linear-gradient(135deg, var(--accent-200) 0 3px, var(--accent-100) 3px 6px);}
+.factors {display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px;}
+.factor {display: inline-flex; gap: 5px; align-items: center; height: 20px; padding: 0 7px; border-radius: 4px; font-size: 11.5px;
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-2); white-space: nowrap;}
+.factor b {font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums;}
+.depmark {display: flex; gap: 12px; align-items: center; background: var(--accent-50); border: 1px solid var(--accent-100);
+  border-left: 3px solid var(--accent); border-radius: var(--r-sm); padding: 10px 14px; margin: 0 0 12px 0;
+  font-size: 14px; color: var(--ink);}
+.depmark .ms {color: var(--accent); font-size: 20px;}
+.depmark b {font-weight: 650;}
+.depmark .meta {margin-left: auto; font-size: 12px; color: var(--ink-3); white-space: nowrap;}
+.simsum {display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); border: 1px solid var(--line); border-radius: var(--r-sm);
+  margin: 2px 0 10px 0;}
+.simsum > div {padding: 7px 10px; border-left: 1px solid var(--line);}
+.simsum > div:first-child {border-left: 0;}
+.simsum .fv {font-size: 16px; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap;}
+.simsum .fl {font-size: 11px; color: var(--ink-3);}
+.k8s {width: 100%%; border-collapse: collapse; font-size: 12px; margin-top: 8px;}
+.k8s th {text-align: left; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3);
+  padding: 4px 6px 4px 0; border-bottom: 1px solid var(--line);}
+.k8s td {padding: 5px 6px 5px 0; border-bottom: 1px solid #efede7; vertical-align: top; color: var(--ink);}
+.k8s td.n, .k8s th.n {text-align: right; font-variant-numeric: tabular-nums;}
+.k8s .pod {font-family: var(--font-mono); font-size: 11.5px; overflow-wrap: anywhere;}
+.kev {display: grid; grid-template-columns: 54px 128px minmax(0,1fr); gap: 8px; padding: 6px 0; border-top: 1px solid #efede7;
+  font-size: 12px; align-items: start;}
+.kev:first-of-type {border-top: 0;}
+.kev .t {font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-2);}
+.kev .msg {color: var(--ink-2); overflow-wrap: anywhere;}
+.oneline {display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--ink-3); padding: 8px 2px;}
+.oneline .ms {font-size: 17px;}
+/* source links on evidence lines */
+.logv.links .ln {grid-template-columns: 104px 46px 128px minmax(0, 1fr) 118px;}
+.ln .lk {text-align: right;}
+.srcl {display: inline-flex; align-items: center; gap: 4px; margin: 0; height: 21px; padding: 0 7px; border-radius: 4px;
+  font-family: var(--font-ui); font-size: 11.5px; font-weight: 600; color: var(--accent-700) !important; background: var(--surface);
+  border: 1px solid var(--accent-200); text-decoration: none !important; cursor: pointer; white-space: nowrap; line-height: 1;}
+.srcl:hover {background: var(--accent-50); border-color: var(--accent-400);}
+.srcl .ms {font-size: 14px;}
+.svcmap-h {display: flex; align-items: baseline; gap: 10px; margin: 18px 0 8px 0; flex-wrap: wrap;}
+.svcmap-h .t {font-size: 15.5px; font-weight: 650; color: var(--ink);}
+.svcmap-h .t .ms {font-size: 18px; color: var(--ink-3); margin-right: 6px; vertical-align: -4px;}
+.svcmap-h .s {font-size: 12.5px; color: var(--ink-3);}
+.svcmap-h .r {margin-left: auto; display: flex; gap: 6px;}
 """
 
 
@@ -730,8 +803,17 @@ def page_header(title: str, sub: str | None = None, eyebrow: str | None = None, 
             f'<h1>{esc(title)}</h1>{f"<div class=sub>{sub}</div>" if sub else ""}</div></div>')
 
 
-def context_bar(meta: dict[str, Any], user: dict[str, Any], scope: str, window: int) -> None:
-    """Top bar on every page: client, scope and window, data status, model mode, signed-in role."""
+def tenant_scope(tenants: list[str] | None, meta: dict[str, Any]) -> tuple[str, str]:
+    """(label, tooltip) for the clients this user may see: "Client A only" for a tenant-limited user."""
+    ts = [t for t in (tenants or []) if t]
+    if ts and "*" not in ts:
+        return (", ".join(ts) + " only", "Your account is limited to these clients")
+    return (meta.get("client") or "All clients", "All clients this installation serves")
+
+
+def context_bar(meta: dict[str, Any], user: dict[str, Any], scope: str, window: int,
+                tenants: list[str] | None = None, persona: str | None = None) -> None:
+    """Top bar on every page: client scope, application and window, data status, model mode, signed-in user."""
     if meta.get("clock") == "data":
         status = (f'<span class="status" title="Sample batch; the clock is pinned to the newest event">'
                   f'<i class="pulse sample"></i>Sample data · {esc(hhmm(meta.get("now")))} UTC</span>')
@@ -743,9 +825,14 @@ def context_bar(meta: dict[str, Any], user: dict[str, Any], scope: str, window: 
     mode = "Evidence mode" if llm == "none" else f"LLM · {llm}"
     win = f"Last {window // 60} h" if window >= 60 else f"Last {window} min"
     role = ROLE_LABEL.get(user.get("role", ""), str(user.get("role", "")).replace("_", " ").title())
+    if persona:
+        role = f"{role} · {persona}"
+    client_label, client_tip = tenant_scope(tenants, meta)
+    limited = bool(tenants) and "*" not in (tenants or [])
     st.html(
         f'<div class="ctxbar">'
-        f'<span class="grp" title="Client">{icon("apartment")}<span class="v">{esc(meta.get("client") or "–")}</span></span>'
+        f'<span class="grp" title="{esc(client_tip)}">{icon("lock_person" if limited else "apartment")}'
+        f'<span class="v">{esc(client_label)}</span></span>'
         f'<span class="sep"></span>'
         f'<span class="grp" title="Scope and time window">{icon("filter_alt")}<span class="v">{esc(scope)}</span>'
         f'<span class="k">·</span><span class="v">{esc(win)}</span></span>'
@@ -861,7 +948,7 @@ def table(columns: list[tuple[str, str]], rows: list[dict[str, Any]], key: str, 
     for r in rows:
         cells = "".join(f'<td class="{c}">{r.get(h, "")}</td>' for h, c in columns)
         if row_id:
-            body.append(f'<tr class="click" tabindex="0" data-id="{esc(r[row_id])}" title="Open the resolution guide">'
+            body.append(f'<tr class="click" tabindex="0" data-id="{esc(r[row_id])}" title="Open in the incident workspace">'
                         f'{cells}<td class="go">{icon("chevron_right")}</td></tr>')
         else:
             body.append(f"<tr>{cells}</tr>")
@@ -881,10 +968,13 @@ def table(columns: list[tuple[str, str]], rows: list[dict[str, Any]], key: str, 
 # ---------------------------------------------------------------------------------------------
 
 def log_view(lines: list[dict[str, Any]], refs: dict[str, list[str]] | None = None,
-             colors: dict[str, str] | None = None, cited: bool = True) -> None:
+             colors: dict[str, str] | None = None, cited: bool = True,
+             links: dict[str, dict[str, Any]] | None = None, key: str = "logv") -> None:
     """Masked log excerpt. Cited lines are marked and carry the labels of the claims that cite them;
-    citation chips elsewhere on the page link here (#ev-log-N)."""
+    citation chips elsewhere on the page link here (#ev-log-N). ``links`` (log id -> source link) adds
+    "Open in Splunk" or "Copy SPL" at the end of the line, so the evidence can be checked on the source platform."""
     refs = refs or {}
+    links = links or {}
     rows = []
     for ln in lines:
         lid = ln.get("id") or ""
@@ -900,12 +990,17 @@ def log_view(lines: list[dict[str, Any]], refs: dict[str, list[str]] | None = No
             f'<div class="ln {cls}" id="{anchor_id(lid)}"><span class="g"><b>{esc(hhmm(ln.get("ts"), True))}</b>{esc(lid)}'
             f'{f"<span class=refs>{tags}</span>" if tags else ""}</span>'
             f'<span class="lvl lvl-{lvl}">{lvl}</span><span class="s">{svc_label(ln.get("service", ""), colors)}</span>'
-            f'<span class="m">{msg}</span></div>')
+            f'<span class="m">{msg}</span>'
+            f'{f"<span class=lk>{source_link(links.get(lid))}</span>" if links else ""}</div>')
     legend = (f'<span class="lg"><i class="sw" style="background:{T["accent"]}"></i>Cited by the guide '
               f'(labels show which claim)</span><span class="lg"><i class="sw" style="background:{T["line_strong"]}"></i>'
               f'This template</span><span class="lg"><i class="sw" style="background:#fff;border:1px solid {T["line"]}"></i>'
               f'Context, same application ±5 min</span><span class="lg" style="margin-left:auto">All values masked</span>')
-    st.html(f'<div class="logv"><div class="logv-h">{legend}</div>{"".join(rows)}</div>')
+    markup = f'<div class="logv{" links" if links else ""}"><div class="logv-h">{legend}</div>{"".join(rows)}</div>'
+    if links:
+        html_with_copy(markup, key)  # copy buttons need a script; st.html is sanitised
+    else:
+        st.html(markup)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1336,3 +1431,232 @@ def bar_chart(df: pd.DataFrame, x: str, y: str, title_x: str, height: int | None
     text = base.mark_text(align="left", dx=5, color=INK, fontSize=11.5, font="Inter").encode(
         text=alt.Text(f"{x}:Q", format=fmt))
     return (bars + text).properties(height=height).configure_view(strokeWidth=0).configure(font="Inter", background=T["surface"])
+
+
+# ---------------------------------------------------------------------------------------------
+# Incident workspace: routing, SLA risk, novelty, similar incidents, Kubernetes, source links
+# ---------------------------------------------------------------------------------------------
+
+QUEUE = {  # routing queue -> (tone, icon, label); follows the confidence band that picks the queue
+    "act": ("good", "bolt", "Act now"),
+    "review": ("warning", "rate_review", "L2/L3 review"),
+    "sme": ("accent", "school", "SME queue"),
+    "pending": ("neutral", "hourglass_empty", "Analysing"),
+}
+SLA = {  # SLA risk -> (tone, icon, label)
+    "on track": ("good", "check_circle", "On track"),
+    "at risk": ("warning", "schedule", "At risk"),
+    "likely breach": ("critical", "alarm", "Likely breach"),
+}
+NOVELTY = {  # novelty -> (tone, icon, label)
+    "new": ("accent", "fiber_new", "Never seen before"),
+    "new_since_deploy": ("accent", "new_releases", "New since the release"),
+    "new_known": ("outline", "history", "Known error, first seen today"),
+    "known": ("outline", "history", "Seen before"),
+}
+
+
+def fmt_minutes(m: Any) -> str:
+    """Minutes as 42 min / 3.2 h / 1.5 days (same wording as the API's summaries)."""
+    try:
+        m = float(m)
+    except (TypeError, ValueError):
+        return "–"
+    if m < 90:
+        return f"{m:.0f} min"
+    if m < 48 * 60:
+        return f"{m / 60:.1f} h"
+    return f"{m / 1440:.1f} days"
+
+
+def queue_chip(queue: str | None, label: str | None = None) -> str:
+    tone, ic, lab = QUEUE.get(queue or "", ("neutral", "help", queue or "Unrouted"))
+    return chip(label or lab, tone, ic, title="Routed by confidence: high → act now, medium → L2/L3 review, low → SME")
+
+
+def sla_chip(status: str | None) -> str:
+    if status not in SLA:
+        return ""
+    tone, ic, lab = SLA[status]
+    return chip(lab, tone, ic, title="Predicted against the resolution target for this severity")
+
+
+def novelty_chip(status: str | None) -> str:
+    if status not in NOVELTY:
+        return ""
+    tone, ic, lab = NOVELTY[status]
+    return chip(lab, tone, ic)
+
+
+def novelty_tag(row: dict[str, Any]) -> str:
+    """Small tag for the 'first seen' cell: NEW (never seen, no known-error match) beats 'since 2.3.1'."""
+    nov = row.get("novelty")
+    if nov == "new":
+        return ' <span class="tag solid" title="Never seen before and no known-error match: look at this first">New</span>'
+    if row.get("new_since_deploy") or nov == "new_since_deploy":
+        ver = row.get("deploy_version")
+        return (f' <span class="tag" title="First seen with {esc(ver or "the new version")}">'
+                f'{esc("since " + ver) if ver else "since deploy"}</span>')
+    return ""
+
+
+def sla_panel(sla: dict[str, Any] | None) -> str:
+    """Age so far (solid) plus the expected remaining fix time (hatched) against the target (marker)."""
+    if not sla or sla.get("target_minutes") is None:
+        return '<div class="why">No SLA target configured for this severity.</div>'
+    target = float(sla.get("target_minutes") or 0)
+    age = float(sla.get("age_minutes") or 0)
+    rest = float(sla.get("expected_fix_minutes") or 0)
+    scale = max(target, age + rest, 1.0) * 1.06
+    status = sla.get("status")
+    cls = {"at risk": " at-risk", "likely breach": " breach"}.get(status, "")
+    breach = hhmm(sla.get("breach_at"))
+    bar = (f'<div class="slabar{cls}" role="img" aria-label="Open {fmt_minutes(age)}, about {fmt_minutes(rest)} more expected, '
+           f'target {fmt_minutes(target)}"><div class="age" style="width:{age / scale * 100:.1f}%"></div>'
+           f'<div class="rest" style="left:{age / scale * 100:.1f}%;width:{rest / scale * 100:.1f}%"></div>'
+           f'<div class="tgt" style="left:{target / scale * 100:.1f}%"><b>target {esc(fmt_minutes(target))}</b></div></div>')
+    leg = (f'<div class="slaleg"><span><i class="a"></i>open {esc(fmt_minutes(age))}</span>'
+           f'<span><i class="e"></i>about {esc(fmt_minutes(rest))} more expected</span>'
+           f'<span class="muted">breach at {esc(breach)} UTC</span></div>')
+    factors = "".join(f'<span class="factor">{esc(f.get("factor"))} <b>{esc(f.get("effect"))}</b></span>'
+                      for f in sla.get("factors") or [])
+    basis = f'<div class="foot">Expected fix time: {esc(sla.get("basis") or "–")}.</div>' if sla.get("basis") else ""
+    return bar + leg + (f'<div class="factors">{factors}</div>' if factors else "") + basis
+
+
+def decision_strip(routing: dict[str, Any] | None, sla: dict[str, Any] | None, novelty: dict[str, Any] | None,
+                   similar: dict[str, Any] | None) -> str | None:
+    """Who acts, will it breach, have we seen it: the three questions a shift lead asks first."""
+    if not (routing or sla or novelty):
+        return None
+    r = routing or {}
+    who = (f'<div><div class="dh">{icon("assignment_ind")}Who acts<span class="r">{queue_chip(r.get("queue"), r.get("label"))}'
+           f'</span></div><div class="big">{esc(r.get("who") or "Unassigned")}</div>'
+           f'<div class="why">{esc(r.get("why") or "")}</div></div>')
+    s = sla or {}
+    risk = (f'<div><div class="dh">{icon("timer")}SLA risk<span class="r">{sla_chip(s.get("status"))}</span></div>'
+            f'{sla_panel(sla)}</div>')
+    n = novelty or {}
+    seen = f'<div class="why">{esc(n.get("text") or "")}</div>'
+    if similar and similar.get("count"):
+        med = similar.get("median_minutes")
+        seen += (f'<div class="foot">Fixed <b>{num(similar["count"])}</b> time{"s" if similar["count"] != 1 else ""} before'
+                 f'{"; median fix " + esc(fmt_minutes(med)) if med is not None else ""}. Closest: '
+                 f'{cite_chip(similar.get("closest"))}</div>')
+    elif n:
+        seen += '<div class="foot">No similar resolved incident with a close match.</div>'
+    hrs = n.get("first_seen_hours")
+    age = f'First seen {fmt_minutes(float(hrs) * 60)} ago' if hrs is not None else ""
+    nov = (f'<div><div class="dh">{icon("travel_explore")}Seen before?<span class="r">{novelty_chip(n.get("status"))}'
+           f'</span></div><div class="big">{esc(age)}</div>{seen}</div>')
+    return f'<div class="decide">{who}{risk}{nov}</div>'
+
+
+def deployment_marker(text: str | None, dep: dict[str, Any] | None = None) -> str | None:
+    if not text:
+        return None
+    meta_txt = ""
+    if dep and dep.get("time"):
+        meta_txt = f'<span class="meta">{esc(dep.get("source") or "")} · {esc(hhmm(dep.get("time")))} UTC</span>'
+    return f'<div class="depmark">{icon("rocket_launch")}<div>{esc(text)}</div>{meta_txt}</div>'
+
+
+def similar_summary(similar: dict[str, Any] | None) -> str:
+    """Figures above the similar-incident list: how often it was fixed and how long the fix took."""
+    if not similar or not similar.get("count"):
+        return ""
+    lo, hi, med = similar.get("min_minutes"), similar.get("max_minutes"), similar.get("median_minutes")
+    rng = f"{fmt_minutes(lo)} – {fmt_minutes(hi)}" if lo is not None and hi is not None and lo != hi else "–"
+    return (f'<div class="simsum"><div><div class="fv">{num(similar["count"])}</div><div class="fl">times fixed before</div></div>'
+            f'<div><div class="fv">{esc(fmt_minutes(med)) if med is not None else "–"}</div><div class="fl">median fix time</div></div>'
+            f'<div><div class="fv" style="font-size:13.5px;padding-top:3px">{esc(rng)}</div><div class="fl">fastest – slowest</div></div>'
+            f'</div>')
+
+
+K8S_EVENT = {"OOMKilled": ("critical", "memory"), "CrashLoopBackOff": ("critical", "sync_problem"),
+             "Restart": ("serious", "restart_alt"), "Probe failed": ("warning", "monitor_heart"),
+             "Evicted": ("serious", "logout"), "ImagePull": ("warning", "cloud_download"),
+             "Started": ("neutral", "play_circle")}
+
+
+def k8s_panel(k8s: dict[str, Any] | None, targets: set[str] | None = None) -> str | None:
+    """Pods, restarts and OOMKilled events around the incident. None when the logs carry no Kubernetes fields."""
+    if not k8s or not k8s.get("available"):
+        return None
+    pods = k8s.get("pods") or []
+    rows = "".join(
+        f'<tr><td class="pod">{esc(p.get("pod"))}<div class="muted" style="font-family:var(--font-ui);font-size:11px">'
+        f'{esc(" · ".join(x for x in (p.get("namespace"), p.get("node"), p.get("version")) if x))}</div></td>'
+        f'<td class="n">{num(p.get("errors"))}</td><td class="n">{num(p.get("restarts"))}</td>'
+        f'<td class="n">{(chip(str(p.get("oomkilled")), "critical", "memory") if p.get("oomkilled") else "0")}</td></tr>'
+        for p in pods)
+    table_html = (f'<table class="k8s"><thead><tr><th>Pod</th><th class="n">Errors</th><th class="n">Restarts</th>'
+                  f'<th class="n">OOM</th></tr></thead><tbody>{rows}</tbody></table>') if pods else ""
+    evs = []
+    for e in (k8s.get("events") or [])[:8]:
+        tone, ic = K8S_EVENT.get(e.get("kind"), ("neutral", "info"))
+        evs.append(f'<div class="kev"><span class="t">{esc(hhmm(e.get("ts"), True))}</span>'
+                   f'<span>{chip(e.get("kind") or "Event", tone, ic)}</span>'
+                   f'<span class="msg">{esc(e.get("pod") or "")} {cite_chip(e.get("id"), targets) if e.get("id") else ""}'
+                   f'<br>{esc((e.get("message") or "")[:160])}</span></div>')
+    figs = (f'<div class="factors" style="margin:0 0 4px 0">'
+            f'<span class="factor">namespaces <b>{esc(", ".join(k8s.get("namespaces") or []) or "–")}</b></span>'
+            f'<span class="factor">restarts <b>{num(k8s.get("restarts"))}</b></span>'
+            f'<span class="factor">OOMKilled <b>{num(k8s.get("oomkilled"))}</b></span></div>')
+    return (f'<div class="why" style="font-size:12.5px;color:var(--ink-2);margin-bottom:8px">{esc(k8s.get("summary") or "")}</div>'
+            + figs + table_html
+            + (f'<div class="eyebrow" style="margin:12px 0 2px 0">Events</div>{"".join(evs)}' if evs else ""))
+
+
+def _safe_url(url: str | None) -> str | None:
+    u = str(url or "")
+    return u if u.startswith(("https://", "http://")) else None
+
+
+def source_link(link: dict[str, Any] | None) -> str:
+    """'Open in Splunk' when the source has a web URL, otherwise 'Copy SPL' with the query shown."""
+    if not link:
+        return ""
+    plat, lang, q = esc(link.get("platform") or "source"), esc(link.get("language") or "query"), link.get("query") or ""
+    url = _safe_url(link.get("url"))
+    if url:
+        return (f'<a class="srcl" href="{esc(url)}" target="_blank" rel="noopener noreferrer" title="{esc(q)}">'
+                f'{icon("open_in_new")}Open in {plat}</a>')
+    return (f'<button type="button" class="srcl" data-copy="{esc(q)}" title="Copy the {lang} query: {esc(q)}">'
+            f'{icon("content_copy")}<span>Copy {lang}</span></button>')
+
+
+_HTML_JS = """
+export default function(component) {
+  const { data, parentElement } = component;
+  let root = parentElement.querySelector(':scope > .ela-html');
+  if (!root) { root = document.createElement('div'); root.className = 'ela-html'; parentElement.appendChild(root); }
+  if (root.getAttribute('data-sig') !== data.sig) { root.innerHTML = data.html; root.setAttribute('data-sig', data.sig); }
+  root.querySelectorAll('[data-copy]').forEach((b) => {
+    b.onclick = async (e) => {
+      e.preventDefault();
+      const text = b.getAttribute('data-copy');
+      try { await navigator.clipboard.writeText(text); }
+      catch (err) {
+        const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); } finally { ta.remove(); }
+      }
+      const lab = b.querySelector('span'); if (!lab) return;
+      const was = lab.textContent; lab.textContent = 'Copied'; setTimeout(() => { lab.textContent = was; }, 1400);
+    };
+  });
+}
+"""
+try:
+    _HTML = st.components.v2.component("ela_html_copy", js=_HTML_JS, isolate_styles=False)
+except Exception:  # noqa: BLE001
+    _HTML = None
+
+
+def html_with_copy(markup: str, key: str) -> None:
+    """Like st.html, but buttons with data-copy="text" copy that text. Every value in ``markup`` must be escaped
+    (this path is not sanitised)."""
+    if _HTML is None:
+        st.html(markup)
+        return
+    _HTML(data={"html": markup, "sig": str(abs(hash(markup)))}, key=key)

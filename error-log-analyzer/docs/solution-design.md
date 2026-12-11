@@ -57,6 +57,8 @@ One more channel serves all personas: the analyzer exposes its own MCP server, s
 
 Read it bottom up: client platforms feed the MCP layer, and the pipeline masks and clusters events before any model call. The LangGraph agent, highlighted, is the one component that both reasons and calls tools, through a per-role allowlist.
 
+This is the target (production) architecture. The demo implements the same layers with lighter components (SQLite, BM25 + TF-IDF retrieval, JWT sign-in, the GenAI Lab gateway with Claude and Ollama fallbacks): see the [as-built diagram](images/architecture-as-built.png).
+
 ## End-to-end workflow
 
 ![Error Log Analyzer analysis workflow · 11 steps, 2 decisions](images/workflow.png)

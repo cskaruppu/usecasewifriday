@@ -62,15 +62,30 @@ error-log-analyzer/
 
 ## Solution architecture
 
-![Error Log Analyzer solution architecture](docs/images/architecture.png)
+### As built (what runs in the demo)
 
-Read it bottom up: client platforms feed the MCP layer, and the pipeline masks and clusters events before any model call. The LangGraph agent is the one component that both reasons and calls tools, through a per-role allowlist.
+![RootSight as-built architecture](docs/images/architecture-as-built.png)
+
+Read it bottom up. Read-only connectors pull error events; the pipeline parses, scans for prompt injection, masks and
+clusters them before any model call. The hybrid retriever (BM25 + TF-IDF over the KB and past incidents) builds the
+evidence pack, and the LangGraph agent sends it through the model chain: GenAI Lab LiteLLM gateway, then Claude,
+then a local Ollama model, with evidence mode (no LLM) as the last fallback. Everything is stored in one local SQLite file.
+
+### Target architecture (production roadmap)
+
+![RootSight target architecture](docs/images/architecture.png)
+
+The production design from the [solution design](docs/RootSight-solution-design.pdf): Keycloak SSO, vector search with
+Qdrant and bge-m3 embeddings, PostgreSQL, Redis / Kafka, Langfuse tracing and GPU model serving. The demo keeps the same
+layers and the same rules (read-only, mask before any model call, cite every claim) with lighter components.
 
 ## End-to-end workflow
 
-![Error Log Analyzer analysis workflow](docs/images/workflow.png)
+![RootSight analysis workflow](docs/images/workflow.png)
 
-Known templates reuse a cached guide, so the LLM runs only for new patterns. Guides scoring below 0.5 escalate with a developer note, and every rating flows back into the cache, reranker and KB.
+Known templates reuse a cached guide, so the LLM runs only for new patterns. Guides scoring below 0.5 escalate with a
+developer note. Every rating flows back: category corrections retrain the classifier at once, accepted guides stay
+cached, and guides can be proposed as KB updates with a two-person review. In the demo the feedback store is SQLite.
 
 ## Use cases
 
@@ -95,6 +110,8 @@ Known templates reuse a cached guide, so the LLM runs only for new patterns. Gui
 - [Full solution design (Markdown)](docs/solution-design.md): capability mapping, tech stack, AI pipeline, confidence scoring, MCP tool catalog, UI screens, security and RBAC, evaluation metrics, demo script and build plan
 - [Solution design (PDF)](docs/RootSight-solution-design.pdf)
 - [Solution design (Word)](docs/RootSight-solution-design.docx)
+- Diagrams: [as-built architecture](docs/images/architecture-as-built.png), [target architecture](docs/images/architecture.png), [workflow](docs/images/workflow.png), [screenshots](docs/images/screenshots/)
+- [ServiceNow developer instance](docs/servicenow-pdi.md): loading the demo KB and incidents into a free ServiceNow instance
 
 ## Constraints honoured
 

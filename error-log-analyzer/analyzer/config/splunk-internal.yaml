@@ -1,0 +1,60 @@
+# Real, live data from any Splunk you can sign in to, with no demo generator and no application of your own:
+# the analyzer reads Splunk's own warning and error log (index=_internal, sourcetype=splunkd).
+# Every Splunk writes it continuously: failed logins, TLS and certificate problems, disk and licence warnings,
+# scripted inputs that crash. Each Splunk component (AuthenticationManagerSplunk, TailReader, ...) shows as a service.
+#
+# Works with the Docker Splunk (deploy/local), a Splunk Enterprise trial on Windows, or any Splunk whose
+# management port (8089) you can reach. Your account needs read access to the _internal index
+# (admin and sc_admin have it).
+#
+#   $env:SPLUNK_URL = "https://127.0.0.1:8089"     # your Splunk's management port
+#   $env:SPLUNK_TOKEN = "<token>"                  # or SPLUNK_USERNAME / SPLUNK_PASSWORD
+#   python -m error_log_analyzer check --config config/splunk-internal.yaml
+#   python -m error_log_analyzer start --config config/splunk-internal.yaml
+#
+# To make something happen on screen, sign in to Splunk Web with a wrong password a few times:
+# within one poll a "Login failed" cluster appears or grows.
+name: TCS AI-Driven Application Error Log Analyzer
+client: Splunk's own logs (real data)
+state_dir: state/splunk-internal
+
+llm:
+  provider: ${LLM_PROVIDER:-none}
+  model: ${LLM_MODEL:-}
+  api_base: ${LLM_API_BASE:-}
+  api_key: ${LLM_API_KEY:-}
+
+engine:
+  clock: wall
+  poll_seconds: 15
+  lookback_minutes: 60
+  guide_delay_seconds: 15
+
+demo:
+  enabled: false
+
+security:
+  jwt_secret: ${ELA_JWT_SECRET:-change-me-in-production}
+
+sources:
+  - name: splunk-internal
+    type: splunk
+    url: ${SPLUNK_URL:-https://127.0.0.1:8089}
+    token: ${SPLUNK_TOKEN:-}                      # used when set; otherwise username and password
+    username: ${SPLUNK_USERNAME:-admin}
+    password: ${SPLUNK_PASSWORD:-Changeme123!}    # the local Docker Splunk's demo password; set yours
+    verify_tls: ${SPLUNK_VERIFY_TLS:-false}      # Splunk's default certificate is self-signed; true for a real CA
+    index: [_internal]
+    sourcetypes: [splunkd]
+    service_field: component                      # splunkd's component becomes the service
+    level_field: log_level                        # INFO / WARN / ERROR / FATAL as Splunk writes them
+    levels: [WARN, ERROR, FATAL]                  # splunkd is chatty: fetch only what is analyzed
+    max_window_hours: 24
+    max_rows: 5000
+
+knowledge:
+  - name: local-knowledge
+    type: local
+    kb_dir: data/kb
+    incidents_file: data/incidents.json
+    apps_file: data/apps.yaml

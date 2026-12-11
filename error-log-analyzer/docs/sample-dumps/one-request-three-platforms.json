@@ -1,0 +1,118 @@
+[
+ {
+  "source": "elastic-demo",
+  "type": "elasticsearch",
+  "query": "POST /logs-demo/_search?ignore_unavailable=true&allow_no_indices=true   (index: logs-demo; 2026-12-11T06:59:00.000Z to 2026-12-11T07:05:00.000Z)\n{\n  \"size\": 20,\n  \"sort\": [\n    {\n      \"@timestamp\": {\n        \"order\": \"asc\",\n        \"unmapped_type\": \"date\"\n      }\n    }\n  ],\n  \"track_total_hits\": false,\n  \"query\": {\n    \"bool\": {\n      \"filter\": [\n        {\n          \"range\": {\n            \"@timestamp\": {\n              \"gte\": 1796972340000,\n              \"lt\": 1796972700000,\n              \"format\": \"epoch_millis\"\n            }\n          }\n        },\n        {\n          \"bool\": {\n            \"should\": [\n              {\n                \"match_phrase\": {\n                  \"trace.id\": \"5e97c39f136a3e4786d5406af3bb0866\"\n                }\n              }\n            ],\n            \"minimum_should_match\": 1\n          }\n        }\n      ]\n    }\n  }\n}",
+  "events": [
+   {
+    "timestamp": "2026-12-11T07:01:09.158000Z",
+    "level": "ERROR",
+    "service": "payments-api",
+    "message": "HikariPool-1 - Connection is not available, request timed out after 30000ms",
+    "trace_id": "5e97c39f136a3e4786d5406af3bb0866",
+    "span_id": "e8e2bc2b515d3770",
+    "host": "payments-api-fp874mrk6-h7l9j",
+    "env": "prod",
+    "version": "2.3.1",
+    "logger": "com.zaxxer.hikari.pool.HikariPool",
+    "stack_trace": "java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 30000ms.\n\tat com.zaxxer.hikari.pool.HikariPool.createTimeoutException(HikariPool.java:696)\n\tat com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java:181)\n\tat com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java:146)\n\tat com.zaxxer.hikari.HikariDataSource.getConnection(HikariDataSource.java:100)\n\tat org.springframework.jdbc.datasource.DataSourceUtils.fetchConnection(DataSourceUtils.java:160)\n\tat org.springframework.orm.jpa.vendor.HibernateJpaDialect.beginTransaction(HibernateJpaDialect.java:164)\n\tat org.springframework.orm.jpa.JpaTransactionManager.doBegin(JpaTransactionManager.java:420)\n\tat com.example.payments.service.PaymentService.authorize(PaymentService.java:142)\n\tat com.example.payments.web.PaymentController.create(PaymentController.java:57)\n\tat java.base/java.lang.Thread.run(Thread.java:1583)",
+    "attributes": {
+     "event.dataset": "payments-api.log",
+     "process.thread.name": "http-nio-8080-exec-9",
+     "exception_type": "java.sql.SQLTransientConnectionException",
+     "es.index": "logs-demo",
+     "es.id": "1BPnY6IBJorxE_T-4cQG"
+    },
+    "source": "elastic-demo",
+    "source_type": "elasticsearch",
+    "raw": "{\"@timestamp\": \"2026-12-11T07:01:09.158Z\", \"log\": {\"level\": \"ERROR\", \"logger\": \"com.zaxxer.hikari.pool.HikariPool\"}, \"service\": {\"name\": \"payments-api\", \"version\": \"2.3.1\", \"environment\": \"prod\"}, \"host\": {\"name\": \"payments-api-fp874mrk6-h7l9j\"}, \"message\": \"HikariPool-1 - Connection is not available, request timed out after 30000ms\", \"event\": {\"original\": \"{\\\"@timestamp\\\":\\\"2026-12-11T07:01:09.158Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"logger_name\\\":\\\"com.zaxxer.hikari.pool.HikariPool\\\",\\\"thread_name\\\":\\\"http-nio-8080-exec-9\\\",\\\"message\\\":\\\"HikariPool-1 - Connection is not available, request timed out after 30000ms\\\",\\\"service\\\":\\\"payments-api\\\",\\\"version\\\":\\\"2.3.1\\\",\\\"env\\\":\\\"prod\\\",\\\"host\\\":\\\"payments-api-fp874mrk6-h7l9j\\\",\\\"trace_id\\\":\\\"5e97c39f136a3e4786d5406af3bb0866\\\",\\\"span_id\\\":\\\"e8e2bc2b515d3770\\\",\\\"stack_trace\\\":\\\"java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 30000ms.\\\\n\\\\tat com.zaxxer.hikari.pool.HikariPool.createTimeoutException(HikariPool.java:696)\\\\n\\\\tat com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java:181)\\\\n\\\\tat com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java:146)\\\\n\\\\tat com.zaxxer.hikari.HikariDataSource.getConnection(HikariDataSource.java:100)\\\\n\\\\tat org.springframework.jdbc.datasource.DataSourceUtils.fetchConnection(DataSourceUtils.java:160)\\\\n\\\\tat org.springframework.orm.jpa.vendor.HibernateJpaDialect.beginTransaction(HibernateJpaDialect.java:164)\\\\n\\\\tat org.springframework.orm.jpa.JpaTransactionManager.doBegin(JpaTransactionManager.java:420)\\\\n\\\\tat com.example.payments.service.PaymentService.authorize(PaymentService.java:142)\\\\n\\\\tat com.example.payments.web.PaymentController.create(PaymentController.java:57)\\\\n\\\\tat java.base/java.lang.Thread.run(Thread.java:1583)\\\"}\", \"dataset\": \"payments-api.log\"}, \"trace\": {\"id\": \"5e97c39f136a3e4786d5406af3bb0866\"}, \"span\": {\"id\": \"e8e2bc2b515d3770\"}, \"error\": {\"stack_trace\": \"java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 30000ms.\\n\\tat com.zaxxer.hikari.pool.HikariPool.createTimeoutException(HikariPool.java:696)\\n\\tat com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java:181)\\n\\tat com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java:146)\\n\\tat com.zaxxer.hikari.HikariDataSource.getConnection(HikariDataSource.java:100)\\n\\tat org.springframework.jdbc.datasource.DataSourceUtils.fetchConnection(DataSourceUtils.java:160)\\n\\tat org.springframework.orm.jpa.vendor.HibernateJpaDialect.beginTransaction(HibernateJpaDialect.java:164)\\n\\tat org.springframework.orm.jpa.JpaTransactionManager.doBegin(JpaTransactionManager.java:420)\\n\\tat com.example.payments.service.PaymentService.authorize(PaymentService.java:142)\\n\\tat com.example.payments.web.PaymentController.create(PaymentController.java:57)\\n\\tat java.base/java.lang.Thread.run(Thread.java:1583)\"}, \"process\": {\"thread\": {\"name\": \"http-nio-8080-exec-9\"}}}"
+   }
+  ]
+ },
+ {
+  "source": "splunk-demo",
+  "type": "splunk",
+  "query": "search index=\"main\" \"5e97c39f136a3e4786d5406af3bb0866\" | head 20 | fields _time _raw host source sourcetype index\n-- time range: 2026-12-11T06:59:00.000Z to 2026-12-11T07:05:00.000Z (earliest_time=1796972340.000000, latest_time=1796972700.000000)",
+  "events": [
+   {
+    "timestamp": "2026-12-11T07:01:09.159000Z",
+    "level": "ERROR",
+    "service": "order-service",
+    "message": "Payment call failed: 503 Service Unavailable",
+    "trace_id": "5e97c39f136a3e4786d5406af3bb0866",
+    "span_id": "0baab07a09ebedc9",
+    "host": "order-service-wt7xxvnsx-66sx9",
+    "env": "prod",
+    "version": "1.8.0",
+    "logger": "order.payments_client",
+    "stack_trace": "Traceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+    "attributes": {
+     "exception_type": "requests.exceptions.HTTPError",
+     "splunk.index": "main",
+     "splunk.source": "order-service",
+     "splunk.sourcetype": "ela:text"
+    },
+    "source": "splunk-demo",
+    "source_type": "splunk",
+    "raw": "2026-12-11 07:01:09,159 ERROR order-service 1.8.0 prod [trace_id=5e97c39f136a3e4786d5406af3bb0866 span_id=0baab07a09ebedc9] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments"
+   },
+   {
+    "timestamp": "2026-12-11T07:01:09.160000Z",
+    "level": "INFO",
+    "service": "order-service",
+    "message": "POST /api/orders -> 502 in 30016ms",
+    "trace_id": "5e97c39f136a3e4786d5406af3bb0866",
+    "span_id": "0baab07a09ebedc9",
+    "host": "order-service-wt7xxvnsx-66sx9",
+    "env": "prod",
+    "version": "1.8.0",
+    "logger": "order.api",
+    "stack_trace": null,
+    "attributes": {
+     "splunk.index": "main",
+     "splunk.source": "order-service",
+     "splunk.sourcetype": "ela:text"
+    },
+    "source": "splunk-demo",
+    "source_type": "splunk",
+    "raw": "2026-12-11 07:01:09,160 INFO order-service 1.8.0 prod [trace_id=5e97c39f136a3e4786d5406af3bb0866 span_id=0baab07a09ebedc9] order.api - POST /api/orders -> 502 in 30016ms"
+   }
+  ]
+ },
+ {
+  "source": "loki-demo",
+  "type": "loki",
+  "query": "{service_name=~\".+\"} |~ `5e97c39f136a3e4786d5406af3bb0866`\n-- time range: 2026-12-11T06:59:00.000Z to 2026-12-11T07:05:00.000Z (start=1796972340000000000, end=1796972700000000000, limit=20, direction=forward)",
+  "events": [
+   {
+    "timestamp": "2026-12-11T07:01:09.161359Z",
+    "level": "ERROR",
+    "service": "auth-gateway",
+    "message": "upstream order-service returned 502",
+    "trace_id": "5e97c39f136a3e4786d5406af3bb0866",
+    "span_id": "15b5cec79e6bf355",
+    "host": null,
+    "env": "prod",
+    "version": "3.2.0",
+    "logger": null,
+    "stack_trace": null,
+    "attributes": {
+     "method": "POST",
+     "route": "/api/orders",
+     "status": "502",
+     "latency_ms": "30019",
+     "user": "remy.nielsen46@example.com",
+     "ip": "203.0.113.28",
+     "loki.stream": {
+      "detected_level": "error",
+      "env": "prod",
+      "service_name": "auth-gateway"
+     }
+    },
+    "source": "loki-demo",
+    "source_type": "loki",
+    "raw": "ts=2026-12-11T07:01:09.161Z level=error service=auth-gateway version=3.2.0 env=prod trace_id=5e97c39f136a3e4786d5406af3bb0866 span_id=15b5cec79e6bf355 msg=\"upstream order-service returned 502\" method=POST route=/api/orders status=502 latency_ms=30019 user=remy.nielsen46@example.com ip=203.0.113.28"
+   }
+  ]
+ }
+]

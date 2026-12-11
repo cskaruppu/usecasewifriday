@@ -1,0 +1,79 @@
+[
+  {
+    "request": {
+      "method": "GET",
+      "url": "https://yourinstance.service-now.com/api/now/table/em_event?sysparm_query=severityIN3%2C4%2C2%2C1%5Etime_of_event%3E%3Djavascript%3Ags.dateGenerate%28%272026-12-11%27%2C%2706%3A59%3A00%27%29%5Etime_of_event%3Cjavascript%3Ags.dateGenerate%28%272026-12-11%27%2C%2707%3A05%3A00%27%29%5EORDERBYtime_of_event&sysparm_fields=sys_id%2Ctime_of_event%2Csource%2Cnode%2Cresource%2Ctype%2Cseverity%2Cdescription%2Cmessage_key%2Cadditional_info%2Ccmdb_ci%2Cmetric_name%2Cevent_class%2Cstate&sysparm_limit=20&sysparm_offset=0&sysparm_display_value=true&sysparm_exclude_reference_link=true&sysparm_no_count=true",
+      "body": null
+    },
+    "status": 200,
+    "content_type": "application/json;charset=UTF-8",
+    "response": {
+      "result": [
+        {
+          "sys_id": "3f1c9a2e1b6f4a10b2d84c5e9a7d1001",
+          "time_of_event": "2026-12-11 07:01:30",
+          "source": "Dynatrace",
+          "node": "payments-api-fp874mrk6-h7l9j",
+          "resource": "HikariPool-1",
+          "type": "Connection pool exhausted",
+          "severity": "Critical",
+          "description": "HikariPool-1 - Connection is not available, request timed out after 30000ms (active 10/10, 41 waiting)",
+          "message_key": "payments-api|HikariPool-1|pool-exhausted",
+          "additional_info": "{\"service\": \"payments-api\", \"env\": \"prod\", \"version\": \"2.3.1\", \"trace_id\": \"5e97c39f136a3e4786d5406af3bb0866\", \"pool.max\": 10, \"pool.waiting\": 41}",
+          "cmdb_ci": "payments-api",
+          "metric_name": "hikaricp_connections_pending",
+          "event_class": "Dynatrace",
+          "state": "Processed"
+        },
+        {
+          "sys_id": "3f1c9a2e1b6f4a10b2d84c5e9a7d1002",
+          "time_of_event": "2026-12-11 07:01:45",
+          "source": "SolarWinds",
+          "node": "pg-prod-02",
+          "resource": "payments_db",
+          "type": "Active connections at limit",
+          "severity": "Warning",
+          "description": "PostgreSQL payments_db: 100 of 100 connections in use",
+          "message_key": "pg-prod-02|payments_db|connections",
+          "additional_info": "{\"env\": \"prod\", \"db.connections\": \"100/100\"}",
+          "cmdb_ci": "payments-db",
+          "metric_name": "pg_stat_activity_count",
+          "event_class": "SolarWinds",
+          "state": "Processed"
+        },
+        {
+          "sys_id": "3f1c9a2e1b6f4a10b2d84c5e9a7d1003",
+          "time_of_event": "2026-12-11 07:02:00",
+          "source": "Splunk",
+          "node": "order-service-wt7xxvnsx-66sx9",
+          "resource": "POST /api/orders",
+          "type": "Error rate above threshold",
+          "severity": "Major",
+          "description": "order-service 5xx rate 38% over 5 minutes (threshold 5%)",
+          "message_key": "order-service|http_5xx_rate",
+          "additional_info": "{\"service\": \"order-service\", \"env\": \"prod\", \"version\": \"1.8.0\", \"error_rate\": 0.38}",
+          "cmdb_ci": "order-service",
+          "metric_name": "http_5xx_rate",
+          "event_class": "Splunk",
+          "state": "Processed"
+        },
+        {
+          "sys_id": "3f1c9a2e1b6f4a10b2d84c5e9a7d1004",
+          "time_of_event": "2026-12-11 07:02:30",
+          "source": "Grafana",
+          "node": "auth-gateway",
+          "resource": "upstream order-service",
+          "type": "Upstream 502 rate high",
+          "severity": "Minor",
+          "description": "auth-gateway: 21% of requests to order-service returned 502 in the last 5 minutes",
+          "message_key": "auth-gateway|UpstreamErrors",
+          "additional_info": "{\"service\": \"auth-gateway\", \"env\": \"prod\", \"alertname\": \"UpstreamErrors\"}",
+          "cmdb_ci": "auth-gateway",
+          "metric_name": "upstream_5xx_ratio",
+          "event_class": "Grafana",
+          "state": "Processed"
+        }
+      ]
+    }
+  }
+]

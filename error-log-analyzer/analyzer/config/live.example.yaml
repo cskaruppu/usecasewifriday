@@ -1,0 +1,101 @@
+# Starter config for real-time analysis of your own platforms.
+#
+#   1. Copy this file to config/live.yaml and delete the sources you do not use.
+#   2. Set the secrets as environment variables (never in this file), e.g. in PowerShell:
+#        $env:SPLUNK_TOKEN = "<token>"
+#   3. python -m error_log_analyzer check       --config config/live.yaml
+#      python -m error_log_analyzer sample-dump --config config/live.yaml --minutes 15
+#      python -m error_log_analyzer start       --config config/live.yaml
+#
+# Every option of every connector type is documented in config/examples/connectors.example.yaml.
+# All access is read-only, and every query is capped by time window and row count.
+
+name: TCS AI-Driven Application Error Log Analyzer
+client: ${ELA_CLIENT:-My team}
+state_dir: state/live
+
+llm:
+  # none = evidence mode: offline and repeatable, every claim cited. Any LiteLLM model works; log text is
+  # masked before it reaches the model.
+  provider: ${LLM_PROVIDER:-none}
+  model: ${LLM_MODEL:-}
+  api_base: ${LLM_API_BASE:-}
+  api_key: ${LLM_API_KEY:-}
+
+engine:
+  clock: wall
+  poll_seconds: 15              # how often each source is asked for new events
+  lookback_minutes: 60          # how far back the first poll reaches after a start
+  max_rows_per_poll: 5000
+  analyze_levels: [WARN, ERROR, FATAL]
+  retention_hours: 48           # masked events kept locally for evidence and trends
+  guide_delay_seconds: 30       # wait for related errors to arrive before writing a guide
+
+security:
+  jwt_secret: ${ELA_JWT_SECRET:-change-me-in-production}   # the default makes the analyzer generate one in state/
+
+masking:
+  mask_ips: true
+
+sources:
+
+  - name: splunk
+    type: splunk
+    url: https://splunk.example.com:8089          # management port, not Splunk Web
+    token: ${SPLUNK_TOKEN}                          # token of a role with search capability on these indexes only
+    index: [app_logs]
+    service_field: service                          # the field that holds the application name
+    levels: [WARN, ERROR, FATAL]
+    verify_tls: true
+    # ca_bundle: config/certs/splunk-ca.pem         # for a private certificate authority
+
+  - name: elastic
+    type: elasticsearch                             # use "opensearch" for OpenSearch
+    url: https://elastic.example.com:9200
+    index: logs-*
+    api_key: ${ES_API_KEY}                          # API key with read + view_index_metadata on the index only
+    timestamp_field: "@timestamp"                   # ECS defaults below; change them for a custom mapping
+    level_field: log.level
+    service_field: service.name
+    message_field: message
+    trace_field: trace.id
+    levels: [WARN, ERROR, FATAL]
+
+  - name: loki
+    type: loki
+    enabled: false
+    url: https://loki.example.com
+    username: ${LOKI_USERNAME:-}
+    password: ${LOKI_PASSWORD:-}
+    tenant: ${LOKI_TENANT:-}                        # X-Scope-OrgID for multi-tenant Loki
+    service_label: service_name
+    selector: '{env="prod"}'
+    levels: [WARN, ERROR, FATAL]
+
+  - name: servicenow-events
+    type: servicenow
+    enabled: false
+    instance: https://yourinstance.service-now.com
+    username: ${SN_USERNAME}                        # integration user with read access to em_event
+    password: ${SN_PASSWORD}
+    table: em_event
+    timezone: UTC                                   # time zone of that user's profile
+
+knowledge:
+
+  # Runbooks, past incidents and the application catalogue kept with the analyzer.
+  - name: local-knowledge
+    type: local
+    kb_dir: data/kb
+    incidents_file: data/incidents.json
+    apps_file: data/apps.yaml
+
+  # ServiceNow knowledge articles, resolved incidents, CMDB applications and changes (read-only).
+  - name: servicenow
+    type: servicenow
+    enabled: false
+    instance: https://yourinstance.service-now.com
+    username: ${SN_USERNAME}
+    password: ${SN_PASSWORD}
+    serves: [kb, incidents, cmdb, changes]
+    timezone: UTC

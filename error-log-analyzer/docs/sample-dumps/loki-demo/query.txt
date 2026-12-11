@@ -1,0 +1,5 @@
+# loki source 'loki-demo'
+# window 2026-12-11T06:59:10+00:00 .. 2026-12-11T07:04:10+00:00, levels ['WARN', 'ERROR', 'FATAL'], at most 25 events
+
+{service_name=~".+"} |~ `(?i)\b(warn|warning|error|severe|fatal|critical|crit|emerg|alert|panic)\b`
+-- time range: 2026-12-11T06:59:10.000Z to 2026-12-11T07:04:10.000Z (start=1796972350000000000, end=1796972650000000000, limit=25, direction=forward)

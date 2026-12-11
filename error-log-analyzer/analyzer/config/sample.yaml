@@ -1,0 +1,36 @@
+# Sample-data demo: analyze a fixed 90-minute batch of synthetic logs (no generator, no network).
+# "Now" is pinned to the newest event so the batch always looks recent.
+# Start with:  python -m error_log_analyzer sample
+name: TCS AI-Driven Application Error Log Analyzer
+client: Demo client (synthetic data)
+state_dir: state/sample
+
+llm:
+  provider: ${LLM_PROVIDER:-none}
+  model: ${LLM_MODEL:-}
+  api_base: ${LLM_API_BASE:-}
+  api_key: ${LLM_API_KEY:-}
+
+engine:
+  clock: data
+  poll_seconds: 5
+  guide_delay_seconds: 0
+  lookback_minutes: 1440
+
+demo:
+  enabled: false
+
+sources:
+  - name: sample-logs
+    type: file
+    path: data/sample_logs
+    from_start: true
+    max_window_hours: 48
+    max_rows: 50000
+
+knowledge:
+  - name: local-knowledge
+    type: local
+    kb_dir: data/kb
+    incidents_file: data/incidents.json
+    apps_file: data/apps.yaml

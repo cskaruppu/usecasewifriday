@@ -1,0 +1,564 @@
+[
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://127.0.0.1:8089/services/search/v2/jobs/export",
+      "body": "search=search+index%3D%22main%22+%28WARN+OR+WARNING+OR+ERROR+OR+SEVERE+OR+FATAL+OR+CRITICAL+OR+CRIT+OR+EMERG+OR+ALERT+OR+PANIC%29+%7C+head+25+%7C+fields+_time+_raw+host+source+sourcetype+index&output_mode=json&earliest_time=1796972350.000000&latest_time=1796972650.000000&output_time_format=%25Y-%25m-%25dT%25H%3A%25M%3A%25S.%256N%25%3Az"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "response": [
+      {
+        "preview": false,
+        "offset": 0,
+        "result": {
+          "_time": "2026-12-11T07:03:59.403000+00:00",
+          "_raw": "2026-12-11 07:03:59,403 ERROR order-service 1.8.0 prod [trace_id=d41c3be42926f47b481c6f5171d97686 span_id=581cebcb8b4b16dc] order.payments_client - Refund lookup failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 121, in get_refund\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/refunds/RF-222806",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:15019",
+          "_indextime": "1796972640",
+          "_serial": "0",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".403"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 1,
+        "result": {
+          "_time": "2026-12-11T07:03:52.087000+00:00",
+          "_raw": "2026-12-11 07:03:52,087 ERROR order-service 1.8.0 prod [trace_id=941dfdb292c5e3474428708bff5ef8c0 span_id=ca4e39cdf8fa1ece] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14832",
+          "_indextime": "1796972633",
+          "_serial": "1",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".087"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 2,
+        "result": {
+          "_time": "2026-12-11T07:03:51.727000+00:00",
+          "_raw": "2026-12-11 07:03:51,727 ERROR order-service 1.8.0 prod [trace_id=24dbffcf084c2e2f2e0d8141c96691c5 span_id=a0b2a2b94013d590] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14793",
+          "_indextime": "1796972632",
+          "_serial": "2",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".727"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 3,
+        "result": {
+          "_time": "2026-12-11T07:03:48.316000+00:00",
+          "_raw": "2026-12-11 07:03:48,315 ERROR order-service 1.8.0 prod [trace_id=8bcb6f4e6b2afa4cf67685e7d6029b75 span_id=9a9353c7e59a6c84] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14734",
+          "_indextime": "1796972629",
+          "_serial": "3",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".316"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 4,
+        "result": {
+          "_time": "2026-12-11T07:03:48.173000+00:00",
+          "_raw": "2026-12-11 07:03:48,172 ERROR order-service 1.8.0 prod [trace_id=a5da4e2c746e81336b94a849c102fefd span_id=e786d45b8ce497e0] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14709",
+          "_indextime": "1796972629",
+          "_serial": "4",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".173"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 5,
+        "result": {
+          "_time": "2026-12-11T07:03:44.183000+00:00",
+          "_raw": "2026-12-11 07:03:44,182 ERROR order-service 1.8.0 prod [trace_id=a760673cfa19cc7975d120514ed89708 span_id=1be1a0a9ca298ed8] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14645",
+          "_indextime": "1796972625",
+          "_serial": "5",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".183"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 6,
+        "result": {
+          "_time": "2026-12-11T07:03:43.329000+00:00",
+          "_raw": "2026-12-11 07:03:43,329 ERROR order-service 1.8.0 prod [trace_id=c9c7e6fbaa421b2b1500389e4ce449d7 span_id=4b9ddb361bc7c1d3] order.payments_client - Payment status lookup failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 104, in get_status\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments/PAY-5c23149c",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14601",
+          "_indextime": "1796972624",
+          "_serial": "6",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".329"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 7,
+        "result": {
+          "_time": "2026-12-11T07:03:37.269000+00:00",
+          "_raw": "2026-12-11 07:03:37,269 ERROR order-service 1.8.0 prod [trace_id=292b7cd3beb6fcb22882ef66dd4b4953 span_id=43e1cb7b778a09c5] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14510",
+          "_indextime": "1796972618",
+          "_serial": "7",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".269"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 8,
+        "result": {
+          "_time": "2026-12-11T07:03:35.154000+00:00",
+          "_raw": "2026-12-11 07:03:35,154 ERROR order-service 1.8.0 prod [trace_id=107a5f20dce0e9cf3567443894cb6e62 span_id=9802d2bbf43e647d] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14455",
+          "_indextime": "1796972616",
+          "_serial": "8",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".154"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 9,
+        "result": {
+          "_time": "2026-12-11T07:03:34.592000+00:00",
+          "_raw": "2026-12-11 07:03:34,591 ERROR order-service 1.8.0 prod [trace_id=aebce8f386152baaf60fef43daed6596 span_id=29ed1f3330933752] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14430",
+          "_indextime": "1796972615",
+          "_serial": "9",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".592"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 10,
+        "result": {
+          "_time": "2026-12-11T07:03:34.277000+00:00",
+          "_raw": "2026-12-11 07:03:34,277 ERROR order-service 1.8.0 prod [trace_id=043b1b3d373d5d098ab5c2605c75925a span_id=a20ba314f9253701] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14405",
+          "_indextime": "1796972615",
+          "_serial": "10",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".277"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 11,
+        "result": {
+          "_time": "2026-12-11T07:03:32.689000+00:00",
+          "_raw": "2026-12-11 07:03:32,689 ERROR order-service 1.8.0 prod [trace_id=66a78ecf8d06c91e7177a145e6e58aa0 span_id=b3dd43c0a0255659] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14338",
+          "_indextime": "1796972613",
+          "_serial": "11",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".689"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 12,
+        "result": {
+          "_time": "2026-12-11T07:03:31.602000+00:00",
+          "_raw": "2026-12-11 07:03:31,602 ERROR order-service 1.8.0 prod [trace_id=74952561838b7373b3f4de07696bf78d span_id=42d9e3330985574d] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14290",
+          "_indextime": "1796972612",
+          "_serial": "12",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".602"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 13,
+        "result": {
+          "_time": "2026-12-11T07:03:26.890000+00:00",
+          "_raw": "2026-12-11 07:03:26,889 ERROR order-service 1.8.0 prod [trace_id=a992bd9f094ccd4e8dc254c9cf9e7879 span_id=3562c824805d979d] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14224",
+          "_indextime": "1796972607",
+          "_serial": "13",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".89"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 14,
+        "result": {
+          "_time": "2026-12-11T07:03:25.959000+00:00",
+          "_raw": "2026-12-11 07:03:25,958 ERROR order-service 1.8.0 prod [trace_id=342971030cd484bde93b67ca3bd21966 span_id=4aa5bba43f48a70b] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14199",
+          "_indextime": "1796972606",
+          "_serial": "14",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".959"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 15,
+        "result": {
+          "_time": "2026-12-11T07:03:25.578000+00:00",
+          "_raw": "2026-12-11 07:03:25,578 ERROR order-service 1.8.0 prod [trace_id=254f93c7b1259b2f092f83d95b1a50d5 span_id=ebccd4d29710d5a4] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14165",
+          "_indextime": "1796972606",
+          "_serial": "15",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".578"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 16,
+        "result": {
+          "_time": "2026-12-11T07:03:25.019000+00:00",
+          "_raw": "2026-12-11 07:03:25,018 ERROR order-service 1.8.0 prod [trace_id=ca963c5718e0391ca8968b21f4102805 span_id=12b1f317eff7fa1c] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14133",
+          "_indextime": "1796972606",
+          "_serial": "16",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".019"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 17,
+        "result": {
+          "_time": "2026-12-11T07:03:24.479000+00:00",
+          "_raw": "2026-12-11 07:03:24,479 ERROR order-service 1.8.0 prod [trace_id=347accdb4908668e4982c8ab9ea6fc80 span_id=d6b8689f4e384c7d] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14092",
+          "_indextime": "1796972605",
+          "_serial": "17",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".479"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 18,
+        "result": {
+          "_time": "2026-12-11T07:03:23.976000+00:00",
+          "_raw": "2026-12-11 07:03:23,976 ERROR order-service 1.8.0 prod [trace_id=6813c7983d2f1d3cbbe4b418adebc4ed span_id=bb4470604033b2f9] order.payments_client - Payment status lookup failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 104, in get_status\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments/PAY-0757cb52",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14056",
+          "_indextime": "1796972604",
+          "_serial": "18",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".976"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 19,
+        "result": {
+          "_time": "2026-12-11T07:03:23.561000+00:00",
+          "_raw": "2026-12-11 07:03:23,560 ERROR order-service 1.8.0 prod [trace_id=7ada98d9ef3e55bcf4fbc121fb62a735 span_id=46d75fe7b083fd88] order.payments_client - Payment status lookup failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 104, in get_status\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments/PAY-c5b798de",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:14020",
+          "_indextime": "1796972604",
+          "_serial": "19",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".561"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 20,
+        "result": {
+          "_time": "2026-12-11T07:03:22.933000+00:00",
+          "_raw": "2026-12-11 07:03:22,932 ERROR order-service 1.8.0 prod [trace_id=83b1580ac0818808ab03d1f8025546a2 span_id=9ffdb65e962dd0d0] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:13995",
+          "_indextime": "1796972603",
+          "_serial": "20",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".933"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 21,
+        "result": {
+          "_time": "2026-12-11T07:03:21.641000+00:00",
+          "_raw": "2026-12-11 07:03:21,641 ERROR order-service 1.8.0 prod [trace_id=612a723d1906e9c8665fc1d44a60a592 span_id=eab56b6c6bf91db9] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:13954",
+          "_indextime": "1796972602",
+          "_serial": "21",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".641"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 22,
+        "result": {
+          "_time": "2026-12-11T07:03:19.416000+00:00",
+          "_raw": "2026-12-11 07:03:19,416 ERROR order-service 1.8.0 prod [trace_id=cb4af1b7237050162e168800e24cfc20 span_id=170d1f12f06a49ae] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:13850",
+          "_indextime": "1796972600",
+          "_serial": "22",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".416"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 23,
+        "result": {
+          "_time": "2026-12-11T07:03:15.327000+00:00",
+          "_raw": "2026-12-11 07:03:15,326 ERROR order-service 1.8.0 prod [trace_id=7514273fa05464ae77d757801866ae98 span_id=3eb66cf4d889f744] order.payments_client - Payment call failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 88, in charge\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:13775",
+          "_indextime": "1796972596",
+          "_serial": "23",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".327"
+        }
+      },
+      {
+        "preview": false,
+        "offset": 24,
+        "lastrow": true,
+        "result": {
+          "_time": "2026-12-11T07:03:14.472000+00:00",
+          "_raw": "2026-12-11 07:03:14,472 ERROR order-service 1.8.0 prod [trace_id=2f7e1d0019ddfbd613a3d2cbe90517a0 span_id=a05fd4e9d9fc1a89] order.payments_client - Payment status lookup failed: 503 Service Unavailable\nTraceback (most recent call last):\n  File \"/app/order/payments_client.py\", line 104, in get_status\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments/PAY-b81f25c1",
+          "host": "order-service-wt7xxvnsx-66sx9",
+          "source": "order-service",
+          "sourcetype": "ela:text",
+          "index": "main",
+          "_bkt": "main~0~85F96C09-5399-4F89-B440-CC390E887B32",
+          "_cd": "0:13741",
+          "_indextime": "1796972595",
+          "_serial": "24",
+          "_si": [
+            "392af9600b17",
+            "main"
+          ],
+          "_sourcetype": "ela:text",
+          "_subsecond": ".472"
+        }
+      }
+    ]
+  }
+]

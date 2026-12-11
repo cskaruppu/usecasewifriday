@@ -1,0 +1,56 @@
+2026-12-11 14:05:43,501 ERROR order-service 1.8.0 prod [trace_id=bfc97ecbe05c969203dc30cefec381fc span_id=e0ea1cf20f953e7b] order.payments_client - Refund lookup failed: 500 Internal Server Error
+Traceback (most recent call last):
+  File "/app/order/payments_client.py", line 121, in get_refund
+    resp.raise_for_status()
+  File "/usr/local/lib/python3.12/site-packages/requests/models.py", line 1024, in raise_for_status
+    raise HTTPError(http_error_msg, response=self)
+requests.exceptions.HTTPError: 500 Server Error: Internal Server Error for url: http://payments-api:8080/v2/refunds/RF-107374
+2026-12-11 14:05:48,629 ERROR order-service 1.8.0 prod [trace_id=7cbe0d57f71de6f59e610b0710e91ad4 span_id=c01d7339a45d808b] order.payments_client - Refund lookup failed: 500 Internal Server Error
+Traceback (most recent call last):
+  File "/app/order/payments_client.py", line 121, in get_refund
+    resp.raise_for_status()
+  File "/usr/local/lib/python3.12/site-packages/requests/models.py", line 1024, in raise_for_status
+    raise HTTPError(http_error_msg, response=self)
+requests.exceptions.HTTPError: 500 Server Error: Internal Server Error for url: http://payments-api:8080/v2/refunds/RF-419518
+2026-12-11 14:05:51,348 ERROR order-service 1.8.0 prod [trace_id=eaa07d45450c0c54d4bc5479d7e523c4 span_id=a2fe707dcdc04881] order.payments_client - Refund lookup failed: 500 Internal Server Error
+Traceback (most recent call last):
+  File "/app/order/payments_client.py", line 121, in get_refund
+    resp.raise_for_status()
+  File "/usr/local/lib/python3.12/site-packages/requests/models.py", line 1024, in raise_for_status
+    raise HTTPError(http_error_msg, response=self)
+requests.exceptions.HTTPError: 500 Server Error: Internal Server Error for url: http://payments-api:8080/v2/refunds/RF-690292
+2026-12-11 14:06:14,341 ERROR order-service 1.8.0 prod [trace_id=76f6b306b37db475afd9bc3f131af58c span_id=973ad8cb4e68ebb5] order.payments_client - Payment call failed: 503 Service Unavailable
+Traceback (most recent call last):
+  File "/app/order/payments_client.py", line 88, in charge
+    resp.raise_for_status()
+  File "/usr/local/lib/python3.12/site-packages/requests/models.py", line 1024, in raise_for_status
+    raise HTTPError(http_error_msg, response=self)
+requests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments
+2026-12-11 14:06:16,470 ERROR order-service 1.8.0 prod [trace_id=52ae52dc5ccc81fc85d39f9a7d42f88d span_id=682f710ed19dd26c] order.payments_client - Payment status lookup failed: 503 Service Unavailable
+Traceback (most recent call last):
+  File "/app/order/payments_client.py", line 104, in get_status
+    resp.raise_for_status()
+  File "/usr/local/lib/python3.12/site-packages/requests/models.py", line 1024, in raise_for_status
+    raise HTTPError(http_error_msg, response=self)
+requests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments/PAY-4c83a305
+2026-12-11 14:06:16,652 ERROR order-service 1.8.0 prod [trace_id=b763aedc9e6cd19bbe79a265a4886edf span_id=e873907c05905406] order.payments_client - Payment call failed: 503 Service Unavailable
+Traceback (most recent call last):
+  File "/app/order/payments_client.py", line 88, in charge
+    resp.raise_for_status()
+  File "/usr/local/lib/python3.12/site-packages/requests/models.py", line 1024, in raise_for_status
+    raise HTTPError(http_error_msg, response=self)
+requests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments
+2026-12-11 14:06:17,875 ERROR order-service 1.8.0 prod [trace_id=20a064bddd68784bc879e8383bb20f52 span_id=08d1429939e2cb80] order.payments_client - Payment call failed: 503 Service Unavailable
+Traceback (most recent call last):
+  File "/app/order/payments_client.py", line 88, in charge
+    resp.raise_for_status()
+  File "/usr/local/lib/python3.12/site-packages/requests/models.py", line 1024, in raise_for_status
+    raise HTTPError(http_error_msg, response=self)
+requests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments
+2026-12-11 14:06:20,879 ERROR order-service 1.8.0 prod [trace_id=2c1faf007e9d9e3f702689a947d94b8b span_id=8ca61a43945d8b89] order.payments_client - Payment call failed: 503 Service Unavailable
+Traceback (most recent call last):
+  File "/app/order/payments_client.py", line 88, in charge
+    resp.raise_for_status()
+  File "/usr/local/lib/python3.12/site-packages/requests/models.py", line 1024, in raise_for_status
+    raise HTTPError(http_error_msg, response=self)
+requests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://payments-api:8080/v2/payments

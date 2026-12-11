@@ -117,13 +117,23 @@ Any model that LiteLLM supports works the same way. Log text is masked before it
 
 ## Connect your own Splunk, Elastic, Loki or ServiceNow
 
-Copy `config\examples\connectors.example.yaml` to `config\live.yaml`, keep the sources you need and set their addresses. Put credentials in environment variables, which the file refers to as `${NAME}`; never write them into the file. Use read-only accounts. Then check every connection:
+Copy `config\live.example.yaml` to `config\live.yaml`, keep the sources you need and set their addresses. Every option of every connector is in `config\examples\connectors.example.yaml`. Put credentials in environment variables, which the file refers to as `${NAME}`; never write them into the file. Use read-only accounts. Then check every connection:
 
 ```powershell
 .\.venv\Scripts\python.exe -m error_log_analyzer check --config config\live.yaml
 ```
 
-The [analyzer README](../analyzer/README.md) lists every connector type, including any JSON HTTP API and any MCP server.
+Check what each source returns, normalized and masked, then start real-time analysis:
+
+```powershell
+.\.venv\Scripts\python.exe -m error_log_analyzer sample-dump --config config\live.yaml --minutes 15
+```
+
+```powershell
+.\.venv\Scripts\python.exe -m error_log_analyzer start --config config\live.yaml
+```
+
+[Connecting platforms](connecting-platforms.md) walks through each platform: the read-only account to create, the field mapping and troubleshooting. [Sample dumps](sample-dumps/) shows what each platform returns.
 
 ## Demo-day checklist
 

@@ -1,0 +1,70 @@
+# Local log platforms for the live demo: Splunk, Elasticsearch (+ optional Kibana) and Grafana Loki.
+# Synthetic data only. Credentials come from .env (copy .env.example); demo defaults are used if unset.
+#
+#   docker compose up -d                      # Splunk + Elasticsearch + Loki (about 6 GB RAM)
+#   docker compose --profile kibana up -d     # also start Kibana on :5601
+#   docker compose up -d elasticsearch loki   # lighter: skip Splunk
+#
+# Then:  python -m error_log_analyzer demo --docker
+name: tcs-error-log-analyzer
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.4
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"   # local demo only; use TLS anywhere else
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:-Changeme123}
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
+    ports: ["127.0.0.1:9200:9200"]
+    volumes: [es-data:/usr/share/elasticsearch/data]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -u elastic:$${ELASTIC_PASSWORD} http://localhost:9200/_cluster/health | grep -q '\"status\"'"]
+      interval: 10s
+      retries: 30
+
+  kibana-setup:   # one-shot: sets the kibana_system password so Kibana can sign in to Elasticsearch
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.4
+    profiles: [kibana]
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:-Changeme123}
+      KIBANA_PASSWORD: ${KIBANA_PASSWORD:-Changeme123}
+    command: >
+      bash -c 'curl -s -X POST -u "elastic:$${ELASTIC_PASSWORD}" -H "Content-Type: application/json"
+      http://elasticsearch:9200/_security/user/kibana_system/_password -d "{\"password\":\"$${KIBANA_PASSWORD}\"}"'
+    depends_on:
+      elasticsearch: {condition: service_healthy}
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.17.4
+    profiles: [kibana]
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: ${KIBANA_PASSWORD:-Changeme123}
+    ports: ["127.0.0.1:5601:5601"]
+    depends_on:
+      kibana-setup: {condition: service_completed_successfully}
+
+  splunk:
+    image: splunk/splunk:9.4
+    environment:
+      SPLUNK_START_ARGS: --accept-license
+      SPLUNK_GENERAL_TERMS: --accept-sgt-current-at-splunk-com
+      SPLUNK_PASSWORD: ${SPLUNK_PASSWORD:-Changeme123!}
+      SPLUNK_HEC_TOKEN: ${SPLUNK_HEC_TOKEN:-11111111-2222-3333-4444-555555555555}
+    ports:
+      - "127.0.0.1:8000:8000"   # Splunk Web
+      - "127.0.0.1:8088:8088"   # HTTP Event Collector (the demo generator writes here)
+      - "127.0.0.1:8089:8089"   # management API (the analyzer reads here)
+    volumes: [splunk-var:/opt/splunk/var]
+
+  loki:
+    image: grafana/loki:3.4.2
+    command: -config.file=/etc/loki/local-config.yaml
+    ports: ["127.0.0.1:3100:3100"]
+
+volumes:
+  es-data:
+  splunk-var:

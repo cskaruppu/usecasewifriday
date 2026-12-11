@@ -1,0 +1,269 @@
+# elasticsearch source 'elastic-demo'
+# window 2026-12-11T06:59:10+00:00 .. 2026-12-11T07:04:10+00:00, levels ['WARN', 'ERROR', 'FATAL'], at most 25 events
+
+POST /logs-demo/_search?ignore_unavailable=true&allow_no_indices=true   (index: logs-demo; 2026-12-11T06:59:10.000Z to 2026-12-11T07:04:10.000Z)
+{
+  "size": 25,
+  "sort": [
+    {
+      "@timestamp": {
+        "order": "asc",
+        "unmapped_type": "date"
+      }
+    }
+  ],
+  "track_total_hits": false,
+  "query": {
+    "bool": {
+      "filter": [
+        {
+          "range": {
+            "@timestamp": {
+              "gte": 1796972350000,
+              "lt": 1796972650000,
+              "format": "epoch_millis"
+            }
+          }
+        },
+        {
+          "bool": {
+            "should": [
+              {
+                "match": {
+                  "log.level": {
+                    "query": "warn"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "WARN"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "Warn"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "warning"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "WARNING"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "Warning"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "error"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "ERROR"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "Error"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "err"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "ERR"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "Err"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "severe"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "SEVERE"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "Severe"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "fatal"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "FATAL"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "Fatal"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "critical"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "CRITICAL"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "Critical"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "crit"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "CRIT"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "Crit"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "emerg"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "EMERG"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "Emerg"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "alert"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "ALERT"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "Alert"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "panic"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "PANIC"
+                  }
+                }
+              },
+              {
+                "match": {
+                  "log.level": {
+                    "query": "Panic"
+                  }
+                }
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  }
+}

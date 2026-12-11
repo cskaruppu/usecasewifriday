@@ -1,0 +1,30 @@
+# Synthetic CMDB for the three fictional demo applications (no real systems or people).
+# Fields match error_log_analyzer.models.AppMeta.
+apps:
+  - service: payments-api
+    display_name: Payments API
+    owner_team: Payments Platform
+    criticality: 1
+    language: Java 21 / Spring Boot 3 (HikariCP, MySQL 8)
+    log_format: json
+    upstream: [order-service]
+    downstream: [payments-db, fraud-check, card-tokenization]
+    runbook: RB-007
+  - service: order-service
+    display_name: Order Service
+    owner_team: Orders team
+    criticality: 2
+    language: Python 3.12 (gunicorn, requests, PostgreSQL)
+    log_format: text
+    upstream: [auth-gateway]
+    downstream: [payments-api, inventory-service, orders-db, smtp-relay]
+    runbook: RB-012
+  - service: auth-gateway
+    display_name: Auth Gateway
+    owner_team: Identity team
+    criticality: 1
+    language: Node.js 20
+    log_format: logfmt
+    upstream: [web-shop, mobile-app]
+    downstream: [order-service, identity-provider]
+    runbook: RB-015

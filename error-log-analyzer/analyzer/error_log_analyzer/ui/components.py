@@ -1,0 +1,1321 @@
+"""Design system for the UI: tokens, CSS, primitives, the guide's signature panels and charts.
+
+Everything visual lives here so the pages stay short and consistent:
+
+* Tokens (``T``): neutral "paper" surfaces, one cobalt accent, three text inks, hairline borders,
+  radii, spacing and two shadow levels. The status colours (P1-P4, confidence bands) are reserved
+  and always shown with an icon and a label, never colour alone.
+* Type: Inter for the UI and JetBrains Mono for log lines and ids. Both are bundled in
+  ``ui/static/fonts`` (SIL OFL, licence files next to them) and served by Streamlit's static file
+  server, so the console works fully offline. The theme in ``.streamlit/config.toml`` registers them.
+* Charts: the validated categorical palette in fixed order; colour follows the service (its index in
+  the sorted list of all services), never its rank.
+
+All dynamic text is HTML-escaped before it is placed in markup: log lines are untrusted data.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import re
+from datetime import datetime, timezone
+from typing import Any, Iterable
+
+import altair as alt
+import pandas as pd
+import streamlit as st
+
+# ---------------------------------------------------------------------------------------------
+# Tokens
+# ---------------------------------------------------------------------------------------------
+
+T = {
+    # surfaces (warm "paper" neutrals; charts sit on pure white cards)
+    "canvas": "#f5f4f0", "surface": "#ffffff", "surface_2": "#faf9f6", "sunken": "#f0eee8",
+    "line": "#e4e1d9", "line_strong": "#d2cec4",
+    # text inks (all >= 4.5:1 on canvas and surface)
+    "ink": "#1b1a17", "ink_2": "#55524a", "ink_3": "#736f66",
+    # one brand accent: cobalt
+    "accent_50": "#eef1fd", "accent_100": "#dde4fb", "accent_200": "#bccaf6", "accent_400": "#5f78e3",
+    "accent": "#2d47c2", "accent_700": "#24399f", "accent_800": "#1c2c7a",
+    # application shell (sidebar)
+    "shell": "#15171d", "shell_2": "#1f222a", "shell_line": "#2c303b", "shell_ink": "#e6e8ee",
+    "shell_ink_2": "#9aa1b2", "shell_accent": "#8ea2ff",
+    # radii, shadows
+    "r_xs": "4px", "r_sm": "6px", "r_md": "8px", "r_lg": "12px",
+    "shadow_1": "0 1px 2px rgba(27,26,23,.05), 0 0 0 1px rgba(27,26,23,.02)",
+    "shadow_2": "0 6px 20px rgba(27,26,23,.08), 0 1px 3px rgba(27,26,23,.06)",
+}
+SPACE = [0, 4, 8, 12, 16, 20, 24, 32, 40]  # 4 px grid
+
+# Chart colours (validated categorical palette, fixed order; colour follows the service, not its rank)
+SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
+INK = "#191919"            # chart primary ink (validated chart chrome)
+INK_SECONDARY = "#666666"  # axis ticks, titles, legend
+GRID = "#e7e7e7"
+BASELINE = "#c2c2c2"
+WASH = "#f3f2ee"           # neutral band behind a chart region (before / after)
+
+# Reserved status colours (never used for a series) and their tinted chip treatments
+STATUS = {"critical": "#dc3c3d", "serious": "#f18a59", "warning": "#fbb315", "good": "#0aac23"}
+TONES = {  # tone -> (background, border, ink)
+    "critical": ("#fdecec", "#f4c4c4", "#a12626"),
+    "serious": ("#fdf0e8", "#f5cfb9", "#9a4316"),
+    "warning": ("#fdf5dc", "#efd995", "#7a5a00"),
+    "good": ("#e8f6ea", "#bfe3c5", "#1d6b2a"),
+    "accent": ("#eef1fd", "#cdd6f8", "#24399f"),
+    "neutral": ("#f0efeb", "#dedbd2", "#55524a"),
+    "outline": ("#ffffff", "#d2cec4", "#55524a"),
+}
+
+SEVERITY = {  # severity -> (tone, icon, meaning)
+    "P1": ("critical", "e911_emergency", "Critical"),
+    "P2": ("serious", "warning", "High"),
+    "P3": ("warning", "report", "Moderate"),
+    "P4": ("neutral", "keyboard_double_arrow_down", "Low"),
+}
+BANDS = {  # band -> (tone, icon, label)
+    "high": ("good", "verified", "High"),
+    "medium": ("warning", "rule", "Verify first"),
+    "low": ("critical", "outgoing_mail", "Escalate"),
+}
+GUIDE_STATUS = {"Guide ready": "high", "Verify first": "medium", "Escalated": "low"}
+BAND_LABEL = {"high": ("High", "green"), "medium": ("Medium · verify first", "orange"), "low": ("Low · escalate", "red")}
+PLATFORM_LABEL = {"file": "File", "splunk": "Splunk", "elasticsearch": "Elastic", "opensearch": "OpenSearch",
+                  "loki": "Loki", "servicenow": "ServiceNow", "http": "HTTP API", "mcp": "MCP", "upload": "Upload",
+                  "local": "Local files"}
+ROLE_LABEL = {"viewer": "Viewer", "engineer": "Support engineer", "sre": "SRE", "knowledge_manager": "Knowledge manager",
+              "admin": "Administrator"}
+
+FONT_UI = "Inter, 'Segoe UI', system-ui, -apple-system, sans-serif"
+FONT_MONO = "'JetBrains Mono', ui-monospace, Consolas, 'SFMono-Regular', monospace"
+
+
+# ---------------------------------------------------------------------------------------------
+# Small helpers
+# ---------------------------------------------------------------------------------------------
+
+def esc(value: Any) -> str:
+    return html.escape("" if value is None else str(value), quote=True)
+
+
+def service_colors(services: list[str]) -> dict[str, str]:
+    """Stable colour per service: the order comes from the full service list, never from the current filter."""
+    return {s: SERIES[i % len(SERIES)] for i, s in enumerate(sorted(services))}
+
+
+def band(band_key: str | None) -> tuple[str, str]:
+    return BAND_LABEL.get(band_key or "", ("Analyzing", "gray"))
+
+
+def parse_ts(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).astimezone(timezone.utc)
+    except ValueError:
+        return None
+
+
+def hhmm(value: str | None, seconds: bool = False) -> str:
+    ts = parse_ts(value)
+    return "" if ts is None else ts.strftime("%H:%M:%S" if seconds else "%H:%M")
+
+
+def num(value: Any, digits: int = 0) -> str:
+    """Thousands separators; '–' for missing."""
+    if value is None:
+        return "–"
+    try:
+        return f"{float(value):,.{digits}f}"
+    except (TypeError, ValueError):
+        return esc(value)
+
+
+def compact(value: Any) -> str:
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return "–"
+    for div, suffix in ((1e9, "B"), (1e6, "M"), (1e4, "K")):
+        if abs(v) >= div:
+            return f"{v / div:.1f}{suffix}".replace(".0", "")
+    return f"{v:,.0f}" if v == int(v) else f"{v:,.1f}"
+
+
+def icon(name: str, cls: str = "", title: str | None = None) -> str:
+    """A Material Symbols glyph (the font ships with Streamlit, so it works offline)."""
+    t = f' title="{esc(title)}"' if title else ""
+    return f'<span class="ms {cls}" aria-hidden="true"{t}>{esc(name)}</span>'
+
+
+def chip(label: str, tone: str = "neutral", ic: str | None = None, title: str | None = None,
+         mono: bool = False, cls: str = "") -> str:
+    t = f' title="{esc(title)}"' if title else ""
+    return (f'<span class="chip tone-{tone}{" mono" if mono else ""} {cls}"{t}>'
+            f'{icon(ic) if ic else ""}<span>{esc(label)}</span></span>')
+
+
+def sev_chip(sev: str | None, with_meaning: bool = False) -> str:
+    sev = sev or "P4"
+    tone, ic, meaning = SEVERITY.get(sev, SEVERITY["P4"])
+    label = f"{sev} · {meaning}" if with_meaning else sev
+    return chip(label, tone, ic, title=f"Severity {sev} ({meaning.lower()})", cls="sev")
+
+
+def band_chip(band_key: str | None, score: float | None = None, short: bool = False) -> str:
+    if band_key not in BANDS:
+        return chip("Analyzing", "neutral", "hourglass_empty")
+    tone, ic, label = BANDS[band_key]
+    if short:
+        label = {"high": "High", "medium": "Medium", "low": "Low"}[band_key]
+    text = f"{score:.2f} · {label}" if score is not None else label
+    return chip(text, tone, ic, title=f"Confidence band: {BANDS[band_key][2]}")
+
+
+def platform_badge(kind: str | None) -> str:
+    """Neutral text badge for a log platform (no vendor logos, no vendor colours)."""
+    if not kind:
+        return ""
+    label = PLATFORM_LABEL.get(kind, kind)
+    return f'<span class="pbadge">{esc(label)}</span>'
+
+
+def svc_label(service: str, colors: dict[str, str] | None = None) -> str:
+    """Service name with a small key in its series colour (text stays in the text ink)."""
+    c = (colors or {}).get(service)
+    key = f'<i class="skey" style="background:{c}"></i>' if c else ""
+    return f'<span class="svc">{key}{esc(service)}</span>'
+
+
+def initials(name: str) -> str:
+    parts = [p for p in re.split(r"[\s(]+", name or "") if p and p[0].isalpha()]
+    return (parts[0][0] + (parts[1][0] if len(parts) > 1 else "")).upper() if parts else "?"
+
+
+# ---------------------------------------------------------------------------------------------
+# Citations: the evidence chain
+# ---------------------------------------------------------------------------------------------
+
+_CITE_KIND = (  # (regex, kind, icon)
+    (re.compile(r"^log:\d+$"), "log", "notes"),
+    (re.compile(r"^KB-[\w-]+$"), "kb", "menu_book"),
+    (re.compile(r"^RB-[\w-]+$"), "rb", "assignment_return"),
+    (re.compile(r"^INC-?\w+$"), "inc", "history"),
+    (re.compile(r"^deploy:.+$"), "deploy", "rocket_launch"),
+)
+_ID = r"(?:log:\d+|KB-[\w-]+|RB-[\w-]+|INC-?\d+|CHG-?\d+|deploy:[^\],\s]+)"
+_CITE_GROUP = re.compile(r"\[\s*(" + _ID + r"(?:\s*[,;]\s*" + _ID + r")*)\s*\]")
+_CITE_BARE = re.compile(r"(?<![\w:/@-])(log:\d+|KB-\d{3,5}|RB-\d{2,4}|INC-?\d{4,7})(?![\w-])")
+
+
+def cite_kind(cid: str) -> tuple[str, str]:
+    for rx, kind, ic in _CITE_KIND:
+        if rx.match(cid):
+            return kind, ic
+    return "other", "link"
+
+
+def anchor_id(cid: str) -> str:
+    return "ev-" + re.sub(r"[^a-zA-Z0-9_-]", "-", cid)
+
+
+def cite_chip(cid: str | None, targets: set[str] | None = None) -> str:
+    """A citation chip. Log citations whose line is in the excerpt link to it (and it lights up)."""
+    if not cid:
+        return ""
+    kind, ic = cite_kind(cid)
+    label = cid.replace("deploy:", "deploy ") if kind == "deploy" else cid
+    if targets is not None and cid in targets:
+        return (f'<a class="cite cite-{kind} linked" href="#{anchor_id(cid)}" title="Show {esc(cid)} in the log excerpt">'
+                f'{icon(ic)}<span>{esc(label)}</span>{icon("south", "go")}</a>')
+    title = {"log": "Log line (not in the excerpt shown)", "kb": "Knowledge base article", "rb": "Runbook",
+             "inc": "Resolved incident", "deploy": "Deployment"}.get(kind, "Source")
+    return f'<span class="cite cite-{kind}" title="{esc(title)}">{icon(ic)}<span>{esc(label)}</span></span>'
+
+
+def cites(ids: Iterable[str | None], targets: set[str] | None = None) -> str:
+    seen, out = set(), []
+    for i in ids:
+        if i and i not in seen:
+            seen.add(i)
+            out.append(cite_chip(i, targets))
+    return f'<span class="cites">{"".join(out)}</span>' if out else ""
+
+
+def _plain(segment: str, targets: set[str] | None, bare: bool) -> str:
+    out = []
+    for piece in re.split(r"(`[^`]{1,200}`)", segment):
+        if len(piece) > 1 and piece.startswith("`") and piece.endswith("`"):
+            out.append(f"<code>{esc(piece[1:-1])}</code>")
+        else:
+            e = esc(piece)
+            out.append(_CITE_BARE.sub(lambda m: cite_chip(m.group(1), targets), e) if bare else e)
+    return "".join(out)
+
+
+def rich(text: str | None, targets: set[str] | None = None, bare: bool = True) -> str:
+    """Escape text, render `code`, and turn citation ids into chips: bracket groups such as
+    "[KB-0213, log:118]" and (with ``bare``) ids written inline, such as "see KB-0204" or "line log:15338"."""
+    if not text:
+        return ""
+    out, pos = [], 0
+    for m in _CITE_GROUP.finditer(text):
+        out.append(_plain(text[pos:m.start()], targets, bare))
+        out.append(cites(re.split(r"\s*[,;]\s*", m.group(1)), targets))
+        pos = m.end()
+    out.append(_plain(text[pos:], targets, bare))
+    return "".join(out)
+
+
+def cited_ids(text: str | None) -> list[str]:
+    ids: list[str] = []
+    for m in _CITE_GROUP.finditer(text or ""):
+        ids += re.split(r"\s*[,;]\s*", m.group(1))
+    ids += [m.group(1) for m in _CITE_BARE.finditer(_CITE_GROUP.sub("", text or ""))]
+    return ids
+
+
+# ---------------------------------------------------------------------------------------------
+# CSS
+# ---------------------------------------------------------------------------------------------
+
+def _root_vars() -> str:
+    return ";".join(f"--{k.replace('_', '-')}:{v}" for k, v in T.items())
+
+
+CSS = """
+:root{%(vars)s;--font-ui:%(font_ui)s;--font-mono:%(font_mono)s}
+/* ---------- base ---------- */
+html, body, .stApp {font-feature-settings: "cv05","cv08";}
+.stApp {background: var(--canvas);}
+[data-testid="stHeader"] {background: transparent; height: 2.6rem;}
+[data-testid="stDecoration"], [data-testid="stMainMenu"], [data-testid="stToolbarActions"] {display: none !important;}
+[data-testid="stMainBlockContainer"] {padding: 1.1rem 2.2rem 4rem 2.2rem; max-width: 1480px;}
+[data-testid="stAppViewBlockContainer"] {padding-top: 1rem;}
+p, li {line-height: 1.55;}
+code {font-family: var(--font-mono); font-size: .88em; background: var(--sunken); color: var(--ink);
+      padding: .08em .35em; border-radius: 4px;}
+h1, h2, h3, h4 {letter-spacing: -0.012em;}
+.ms {font-family: 'Material Symbols Rounded'; font-weight: normal; font-style: normal; font-size: 16px; line-height: 1;
+     display: inline-block; vertical-align: -3px; letter-spacing: normal; text-transform: none; white-space: nowrap;
+     direction: ltr; -webkit-font-feature-settings: 'liga'; font-feature-settings: 'liga'; -webkit-font-smoothing: antialiased;
+     font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;}
+.ms.fill {font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20;}
+.mono, .tnum {font-variant-numeric: tabular-nums;}
+.mono {font-family: var(--font-mono); font-size: 12px; letter-spacing: -0.01em;}
+.muted {color: var(--ink-3);}
+.ink2 {color: var(--ink-2);}
+/* Streamlit bordered containers become cards */
+[data-testid="stVerticalBlock"][class*="st-key-card"], div[class*="st-key-card"] {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-1);
+  padding: 16px 18px;}
+[data-testid="stLayoutWrapper"] > [data-testid="stVerticalBlock"][style*="border"],
+div[data-testid="stVerticalBlockBorderWrapper"] {background: var(--surface); border-color: var(--line) !important;
+  border-radius: var(--r-md) !important; box-shadow: var(--shadow-1);}
+/* ---------- widgets ---------- */
+[data-testid="stBaseButton-primary"] {background: var(--accent); border-color: var(--accent); font-weight: 600;
+  box-shadow: 0 1px 0 rgba(255,255,255,.12) inset, 0 1px 2px rgba(28,44,122,.25);}
+[data-testid="stBaseButton-primary"]:hover {background: var(--accent-700); border-color: var(--accent-700);}
+[data-testid="stBaseButton-secondary"], [data-testid="stPopoverButton"] {background: var(--surface); font-weight: 500;
+  border-color: var(--line-strong); box-shadow: 0 1px 1px rgba(27,26,23,.04);}
+[data-testid="stBaseButton-secondary"]:hover, [data-testid="stPopoverButton"]:hover {border-color: var(--accent);
+  color: var(--accent); background: var(--surface);}
+[data-testid="stWidgetLabel"] p {font-size: 12.5px; font-weight: 600; color: var(--ink-2);}
+[data-testid="stExpander"] details {background: var(--surface); border-color: var(--line); border-radius: var(--r-md);}
+[data-testid="stExpander"] summary p {font-weight: 600;}
+[data-testid="stAlert"] {border-radius: var(--r-md);}
+[data-testid="stCaptionContainer"] {color: var(--ink-3);}
+[data-testid="stFileUploaderDropzone"] {background: var(--surface); border: 1.5px dashed var(--line-strong);
+  border-radius: var(--r-md); padding: 22px;}
+[data-testid="stDataFrame"] {border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--surface);}
+[data-testid="stChatMessage"] {background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md);
+  padding: 14px 16px; box-shadow: var(--shadow-1);}
+[data-testid="stChatInput"] {border-radius: var(--r-md);}
+[data-testid="stBottomBlockContainer"] {background: var(--canvas);}
+[data-testid="stCode"] pre {border: 1px solid var(--line); border-radius: var(--r-sm);}
+[data-testid="stPopoverBody"] {border-radius: var(--r-md); box-shadow: var(--shadow-2); border: 1px solid var(--line);}
+[data-testid="stSegmentedControl"] button {font-weight: 600;}
+div[data-testid="stToast"] {border-radius: var(--r-md); box-shadow: var(--shadow-2);}
+/* ---------- sidebar shell ---------- */
+[data-testid="stSidebar"] {border-right: 1px solid var(--shell-line);}
+[data-testid="stSidebarHeader"] {height: .5rem; padding: 0 .75rem; min-height: 0;}
+[data-testid="stSidebarContent"] {padding-top: 0;}
+[data-testid="stSidebarUserContent"] {padding: 0 1rem 1.25rem 1rem;}
+[data-testid="stSidebarCollapseButton"] {position: absolute; right: 8px; top: 18px; z-index: 5;}
+[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p {color: var(--shell-ink-2);}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] {padding: 5px 10px; margin: 0; border-radius: 6px;
+  color: var(--shell-ink-2); min-height: 32px;}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] p {font-size: 13.5px; color: #c9ced9;}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:hover {background: var(--shell-2);}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] span[data-testid="stIconMaterial"] {color: var(--shell-ink-2);}
+[data-testid="stSidebar"] .st-key-navactive [data-testid="stPageLink-NavLink"] {background: #232838;
+  box-shadow: inset 2px 0 0 var(--shell-accent);}
+[data-testid="stSidebar"] .st-key-navactive [data-testid="stPageLink-NavLink"] p {color: #ffffff; font-weight: 600;}
+[data-testid="stSidebar"] .st-key-navactive span[data-testid="stIconMaterial"] {color: var(--shell-accent) !important;}
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {gap: .35rem;}
+[data-testid="stSidebar"] .st-key-signout button {color: var(--shell-ink-2); padding: 0; min-height: 0;}
+[data-testid="stSidebar"] [data-testid="stExpander"] details {background: var(--shell-2); border-color: var(--shell-line);}
+.brand {display: flex; gap: 11px; align-items: center; padding: 18px 2px 14px 2px; margin-right: 26px;}
+.brand img {width: 32px; height: 32px; flex: none;}
+.brand .b1 {font-size: 10.5px; font-weight: 600; color: var(--shell-ink-2); letter-spacing: .02em; line-height: 1.2;}
+.brand .b2 {font-size: 15.5px; font-weight: 650; color: #fff; letter-spacing: -0.01em; line-height: 1.25;}
+.navgroup {font-size: 10.5px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: #7f879a;
+  padding: 14px 10px 4px 10px;}
+.sbrule {height: 1px; background: var(--shell-line); margin: 12px 0 6px 0;}
+.sbuser {display: flex; align-items: center; gap: 10px; padding: 6px 2px 2px 2px;}
+.sbuser .av {width: 30px; height: 30px; border-radius: 50%%; background: #2a3150; color: #dfe4ff; font-weight: 650;
+  font-size: 12px; display: grid; place-items: center; flex: none; border: 1px solid #3a4266;}
+.sbuser .n {font-size: 13px; color: #fff; font-weight: 600; line-height: 1.2;}
+.sbuser .r {font-size: 11.5px; color: var(--shell-ink-2); line-height: 1.3;}
+.sbnote {font-size: 11.5px; color: var(--shell-ink-2); line-height: 1.45; padding: 2px 2px;}
+.sbnote .ms {font-size: 14px; vertical-align: -2px; margin-right: 4px;}
+/* ---------- context bar & page header ---------- */
+.ctxbar {display: flex; align-items: center; gap: 18px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2);
+  padding: 0 0 12px 0; border-bottom: 1px solid var(--line); margin: -6px 0 18px 0;}
+.ctxbar .grp {display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;}
+.ctxbar .k {color: var(--ink-3);}
+.ctxbar .v {color: var(--ink); font-weight: 550;}
+.ctxbar .sep {width: 1px; height: 16px; background: var(--line);}
+.ctxbar .spacer {flex: 1;}
+.ctxbar .ms {font-size: 15px; color: var(--ink-3);}
+.status {display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px 3px 8px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--line); font-weight: 600; color: var(--ink); font-size: 12px;}
+.pulse {position: relative; width: 8px; height: 8px; border-radius: 50%%; background: var(--good, #0aac23); flex: none;}
+.pulse.live::after {content: ""; position: absolute; inset: -4px; border-radius: 50%%; border: 2px solid #0aac23;
+  opacity: 0; animation: calmpulse 2.8s ease-out infinite;}
+.pulse.sample {background: var(--accent);}
+@keyframes calmpulse {0%% {transform: scale(.6); opacity: .55;} 70%% {transform: scale(1.35); opacity: 0;} 100%% {opacity: 0;}}
+@media (prefers-reduced-motion: reduce) {.pulse.live::after {animation: none;}}
+.who {display: inline-flex; align-items: center; gap: 8px;}
+.who .av {width: 24px; height: 24px; border-radius: 50%%; background: var(--accent-100); color: var(--accent-800);
+  display: grid; place-items: center; font-size: 10.5px; font-weight: 700;}
+.phead {display: flex; align-items: flex-end; gap: 16px; margin: 0 0 4px 0;}
+.phead .eyebrow {margin-bottom: 4px;}
+.phead h1 {font-size: 23px; line-height: 1.25; font-weight: 650; margin: 0; padding: 0; color: var(--ink);}
+.phead .sub {color: var(--ink-2); font-size: 13.5px; margin-top: 5px; max-width: 880px;}
+.eyebrow {font-size: 11px; font-weight: 650; letter-spacing: .085em; text-transform: uppercase; color: var(--ink-3);}
+.eyebrow .idx {color: var(--accent); margin-right: 6px; font-variant-numeric: tabular-nums;}
+.crumbs {font-size: 12.5px; color: var(--ink-3); margin-bottom: 8px;}
+.crumbs b {color: var(--ink-2); font-weight: 600;}
+.crumbs .ms {font-size: 14px; vertical-align: -3px; margin: 0 4px;}
+/* ---------- cards ---------- */
+.card {background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-1);
+  padding: 16px 18px; margin: 0 0 2px 0;}
+.card.flush {padding: 0; overflow: hidden;}
+.card.tint {background: var(--surface-2);}
+.card-h {display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px;}
+.card-h .t {font-size: 14.5px; font-weight: 650; color: var(--ink);}
+.card-h .t .ms {font-size: 18px; color: var(--ink-3); margin-right: 6px; vertical-align: -4px;}
+.card-h .s {font-size: 12.5px; color: var(--ink-3);}
+.card-h .r {margin-left: auto; display: flex; gap: 6px; align-items: center;}
+.card p {margin: 0 0 6px 0;}
+.foot {font-size: 12px; color: var(--ink-3); margin-top: 10px; line-height: 1.5;}
+.foot .ms {font-size: 14px; vertical-align: -3px; margin-right: 3px;}
+.hr {height: 1px; background: var(--line); margin: 12px 0;}
+/* ---------- chips & badges ---------- */
+.chip {display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px 0 6px; border-radius: 5px;
+  font-size: 12px; font-weight: 600; white-space: nowrap; border: 1px solid; vertical-align: middle; line-height: 1;}
+.chip .ms {font-size: 14px; vertical-align: 0;}
+.chip.mono span {font-family: var(--font-mono); font-weight: 500;}
+%(tones)s
+.chips {display: flex; flex-wrap: wrap; gap: 6px; align-items: center;}
+.pbadge {display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 4px; font-size: 11px;
+  font-weight: 600; letter-spacing: .02em; color: var(--ink-2); background: var(--surface); border: 1px solid var(--line-strong);
+  white-space: nowrap;}
+.tag {display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 4px; font-size: 10.5px;
+  font-weight: 700; letter-spacing: .04em; text-transform: uppercase; background: var(--accent-50); color: var(--accent-700);
+  border: 1px solid var(--accent-100); vertical-align: 1px;}
+.svc {display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;}
+.skey {display: inline-block; width: 8px; height: 8px; border-radius: 2px; flex: none;}
+/* citations */
+.cites {display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle;}
+.cite {display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 6px 0 4px; border-radius: 4px;
+  font-family: var(--font-mono); font-size: 11.5px; font-weight: 500; white-space: nowrap; text-decoration: none !important;
+  background: var(--accent-50); color: var(--accent-700) !important; border: 1px solid var(--accent-100); vertical-align: 1px;
+  line-height: 1;}
+.cite .ms {font-size: 13px; vertical-align: 0;}
+.cite .go {font-size: 12px; margin-left: 1px; opacity: .7;}
+.cite.linked {cursor: pointer; border-color: var(--accent-200);}
+.cite.linked:hover {background: var(--accent); color: #fff !important; border-color: var(--accent);}
+.cite-log {background: #f4f3ef; color: var(--ink) !important; border-color: var(--line-strong);}
+.cite-deploy, .cite-inc {background: var(--surface); color: var(--ink-2) !important; border-color: var(--line-strong);}
+/* ---------- KPI tiles ---------- */
+.kpis {display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 12px; margin: 2px 0 4px 0;}
+.kpi {background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 13px 15px 12px 15px;
+  box-shadow: var(--shadow-1); min-width: 0;}
+.kpi .l {font-size: 12.5px; color: var(--ink-2); font-weight: 550; display: flex; gap: 6px; align-items: center;}
+.kpi .l .ms {font-size: 16px; color: var(--ink-3);}
+.kpi .v {font-size: 26px; font-weight: 650; color: var(--ink); letter-spacing: -0.02em; line-height: 1.2; margin-top: 6px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+.kpi .v small {font-size: 13px; color: var(--ink-3); font-weight: 550; letter-spacing: 0; margin-left: 3px;}
+.kpi .c {font-size: 12px; color: var(--ink-3); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+.kpi .c .up {color: #a12626; font-weight: 600;}
+.kpi .c .down {color: #1d6b2a; font-weight: 600;}
+.kpi.attn {border-top: 2px solid var(--accent);}
+/* ---------- notices (slim strips instead of loud alert boxes) ---------- */
+.notice {display: flex; gap: 12px; align-items: center; background: var(--surface); border: 1px solid var(--line);
+  border-left: 3px solid var(--line-strong); border-radius: var(--r-sm); padding: 9px 14px; font-size: 13px; color: var(--ink);
+  box-shadow: var(--shadow-1); margin-bottom: 8px;}
+.notice > .ms {font-size: 19px; color: var(--ink-2);}
+.notice .grow {flex: 1; min-width: 0;}
+.notice .meta {color: var(--ink-3); font-size: 12.5px;}
+.notice.deploy {border-left-color: var(--accent);}
+.notice.deploy > .ms {color: var(--accent);}
+.notice.critical {border-left-color: #dc3c3d;}
+.notice.critical > .ms {color: #a12626;}
+.notice.serious {border-left-color: #f18a59;}
+.notice.serious > .ms {color: #9a4316;}
+.notice.good {border-left-color: #0aac23;}
+.notice.good > .ms {color: #1d6b2a;}
+/* ---------- empty state ---------- */
+.empty {text-align: center; padding: 34px 20px; background: var(--surface); border: 1px dashed var(--line-strong);
+  border-radius: var(--r-md); color: var(--ink-2);}
+.empty .ms {font-size: 30px; color: var(--ink-3); display: block; margin: 0 auto 8px auto;}
+.empty .t {font-weight: 650; color: var(--ink); font-size: 14.5px;}
+.empty .d {font-size: 13px; color: var(--ink-3); max-width: 520px; margin: 4px auto 0 auto;}
+/* ---------- tables ---------- */
+.dt-wrap {background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-1);
+  overflow-x: auto;}
+table.dt {width: 100%%; border-collapse: separate; border-spacing: 0; font-size: 13px; color: var(--ink);}
+table.dt th {position: sticky; top: 0; background: var(--surface-2); text-align: left; font-size: 11px; font-weight: 650;
+  letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); padding: 9px 12px; border-bottom: 1px solid var(--line);
+  white-space: nowrap;}
+table.dt td {padding: 9px 12px; border-bottom: 1px solid #efede7; vertical-align: middle;}
+table.dt tr:last-child td {border-bottom: 0;}
+table.dt td.num, table.dt th.num {text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap;}
+table.dt td.nowrap {white-space: nowrap;}
+table.dt tbody tr.click {cursor: pointer;}
+table.dt tbody tr.click:hover td {background: #f7f8fe;}
+table.dt tbody tr.click:focus {outline: 2px solid var(--accent); outline-offset: -2px;}
+table.dt tbody tr.click:hover td.go .ms {color: var(--accent); transform: translateX(2px);}
+table.dt td.go {width: 28px; padding-left: 0; text-align: right;}
+table.dt td.go .ms {color: var(--line-strong); font-size: 20px; transition: transform .12s ease;}
+.tpl {font-family: var(--font-mono); font-size: 12.2px; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 520px;}
+.tpl-meta {font-size: 11.5px; color: var(--ink-3); margin-top: 3px; display: flex; gap: 8px; align-items: center;
+  white-space: nowrap;}
+.tpl-meta .mono {font-size: 11px; color: var(--ink-2);}
+.warnmark {color: #a12626; font-weight: 700;}
+.meter {display: inline-block; width: 46px; height: 6px; border-radius: 3px; background: var(--accent-100);
+  vertical-align: middle; overflow: hidden; margin-right: 6px;}
+.meter i {display: block; height: 100%%; background: var(--accent); border-radius: 3px;}
+.spark {display: block;}
+/* ---------- log viewer ---------- */
+.logv {background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden;
+  box-shadow: var(--shadow-1);}
+.logv-h {display: flex; gap: 16px; align-items: center; padding: 8px 12px; background: var(--surface-2);
+  border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--ink-3); flex-wrap: wrap;}
+.logv-h .lg {display: inline-flex; align-items: center; gap: 6px;}
+.logv-h .sw {width: 10px; height: 10px; border-radius: 2px; display: inline-block;}
+.ln {display: grid; grid-template-columns: 96px 50px 118px minmax(0, 1fr) auto; gap: 10px; padding: 5px 12px 5px 9px;
+  border-left: 3px solid transparent; font-family: var(--font-mono); font-size: 12px; line-height: 1.55;
+  border-bottom: 1px solid #f3f1ec; scroll-margin-top: 90px;}
+.ln:last-child {border-bottom: 0;}
+.ln .g {color: var(--ink-3); font-size: 11px; line-height: 1.4;}
+.ln .g b {display: block; color: var(--ink-2); font-weight: 500; font-size: 11.5px;}
+.ln .m {white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink);}
+.ln .s {color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.ln .stack {color: var(--ink-3); font-size: 11.2px;}
+.ln.ctx .m {color: var(--ink-2);}
+.ln.own {background: #fbfaf7; border-left-color: var(--line-strong);}
+.ln.hit {background: #f3f5fe; border-left-color: var(--accent);}
+.ln:target {background: #e3e9fd; box-shadow: inset 0 0 0 1px var(--accent-200); animation: flash 1.6s ease-out 1;}
+@keyframes flash {0%% {background: #c9d4fb;} 100%% {background: #e3e9fd;}}
+.ln .refs {display: flex; gap: 3px; align-items: flex-start; flex-wrap: wrap; justify-content: flex-end; max-width: 150px;}
+.ref {display: inline-block; font-family: var(--font-ui); font-size: 10.5px; font-weight: 700; color: #fff;
+  background: var(--accent); border-radius: 3px; padding: 1px 5px; line-height: 1.4; letter-spacing: .02em;}
+.lvl {font-weight: 600; font-size: 11.5px;}
+.lvl-ERROR, .lvl-FATAL, .lvl-CRITICAL {color: #a12626;}
+.lvl-WARN, .lvl-WARNING {color: #8a5300;}
+.lvl-INFO, .lvl-DEBUG, .lvl-TRACE {color: var(--ink-3);}
+/* ---------- guide: claims, steps ---------- */
+.claim {display: grid; grid-template-columns: 34px minmax(0,1fr) 150px; gap: 12px; padding: 12px 0;
+  border-top: 1px solid #efede7; align-items: start;}
+.claim:first-of-type {border-top: 0; padding-top: 2px;}
+.claim .lbl {font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); border-radius: 4px; text-align: center;
+  padding: 3px 0; letter-spacing: .03em; margin-top: 1px;}
+.claim .lbl.alt {background: var(--surface); color: var(--accent-700); border: 1px solid var(--accent-200);}
+.claim .txt {font-size: 13.5px; color: var(--ink); line-height: 1.55;}
+.claim .ev {margin-top: 7px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap;}
+.claim .ev .k {font-size: 11px; color: var(--ink-3); font-weight: 600; letter-spacing: .04em; text-transform: uppercase;}
+.lik {font-size: 12px; color: var(--ink-2); text-align: right;}
+.lik b {font-size: 15px; color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums;}
+.lik .bar {height: 6px; background: var(--accent-100); border-radius: 3px; margin-top: 6px; overflow: hidden;}
+.lik .bar i {display: block; height: 100%%; background: var(--accent); border-radius: 3px;}
+.step {display: grid; grid-template-columns: 28px 112px minmax(0,1fr); gap: 10px; padding: 10px 0; border-top: 1px solid #efede7;
+  align-items: start; font-size: 13.5px;}
+.step:first-of-type {border-top: 0; padding-top: 2px;}
+.step .n {font-weight: 650; color: var(--ink-3); font-variant-numeric: tabular-nums; padding-top: 2px;}
+.step .a {line-height: 1.55;}
+.step .a .cites {margin-left: 4px;}
+.verify {display: flex; gap: 10px; background: #f2f9f3; border: 1px solid #cfe8d4; border-radius: var(--r-sm); padding: 10px 12px;
+  font-size: 13px; margin-top: 10px; color: var(--ink);}
+.verify .ms {color: #1d6b2a; font-size: 18px;}
+.rootcause {font-size: 14.5px; line-height: 1.65; color: var(--ink);}
+.reasons {margin: 0; padding: 0; list-style: none; counter-reset: r;}
+.reasons li {counter-increment: r; display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 8px; padding: 7px 0;
+  border-top: 1px solid #efede7; font-size: 13.2px; line-height: 1.55;}
+.reasons li:first-child {border-top: 0; padding-top: 0;}
+.reasons li::before {content: counter(r); font-size: 11px; font-weight: 700; color: var(--accent-700); background: var(--accent-50);
+  border: 1px solid var(--accent-100); border-radius: 50%%; width: 20px; height: 20px; display: grid; place-items: center;
+  margin-top: 1px;}
+/* ---------- blast radius path ---------- */
+.path {display: flex; align-items: stretch; overflow-x: auto; padding: 6px 2px 4px 2px;}
+.hop {flex: 0 0 auto; min-width: 168px; max-width: 220px;}
+.hop .rel {font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3);
+  margin-bottom: 6px;}
+.hop.origin .rel {color: #a12626;}
+.hop .node {display: flex; align-items: center; gap: 8px;}
+.hop .dot {width: 14px; height: 14px; border-radius: 50%%; border: 3px solid; background: #fff; flex: none;
+  box-shadow: 0 0 0 2px #fff;}
+.hop.origin .dot {width: 16px; height: 16px; box-shadow: 0 0 0 3px #fdecec, 0 0 0 4px #f4c4c4;}
+.hop .name {font-weight: 650; font-size: 14px; color: var(--ink); white-space: nowrap;}
+.hop .info {margin: 7px 0 0 22px; font-size: 12px; color: var(--ink-2); line-height: 1.6;}
+.hop .info .t {font-family: var(--font-mono); font-size: 12px; color: var(--ink); font-variant-numeric: tabular-nums;}
+.hop .info .d {color: var(--ink-3); font-size: 11.5px;}
+.hop .ev {margin: 6px 0 0 22px;}
+.link {flex: 1 1 60px; min-width: 70px; position: relative; margin: 0 4px;}
+.link .ln2 {position: absolute; left: 0; right: 10px; top: 25px; border-top: 2px solid var(--ink-2);}
+.link.prob .ln2 {border-top: 2px dashed var(--ink-3);}
+.link .ah {position: absolute; right: 2px; top: 19px; width: 0; height: 0; border-top: 7px solid transparent;
+  border-bottom: 7px solid transparent; border-left: 10px solid var(--ink-2);}
+.link.prob .ah {border-left-color: var(--ink-3);}
+.link .lt {position: absolute; left: 0; right: 10px; top: 32px; text-align: center; font-size: 10.5px; color: var(--ink-3);
+  font-weight: 600; letter-spacing: .03em; white-space: nowrap;}
+.link .lt0 {position: absolute; left: 0; right: 10px; top: 4px; text-align: center; font-size: 11px; color: var(--ink-2);
+  font-family: var(--font-mono); white-space: nowrap;}
+.pathkey {display: flex; gap: 16px; font-size: 11.5px; color: var(--ink-3); margin-top: 10px; flex-wrap: wrap;}
+.pathkey .k1, .pathkey .k2 {display: inline-block; width: 22px; vertical-align: 3px; margin-right: 6px;}
+.pathkey .k1 {border-top: 2px solid var(--ink-2);}
+.pathkey .k2 {border-top: 2px dashed var(--ink-3);}
+/* ---------- confidence meter ---------- */
+.cm-top {display: flex; align-items: baseline; gap: 10px;}
+.cm-score {font-size: 34px; font-weight: 650; letter-spacing: -0.02em; color: var(--ink); line-height: 1;}
+.cm-of {font-size: 12.5px; color: var(--ink-3);}
+.cm-bar {display: flex; gap: 2px; height: 14px; margin: 14px 0 4px 0;}
+.cm-seg {position: relative; background: var(--accent-100); border-radius: 2px; overflow: visible;}
+.cm-seg:first-child {border-radius: 7px 2px 2px 7px;}
+.cm-seg:last-child {border-radius: 2px 7px 7px 2px;}
+.cm-seg > i {position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: inherit;}
+.cm-seg.weak {background: #fbe9c5;}
+.cm-seg.weak > i {background: repeating-linear-gradient(135deg, #c98a00 0 3px, #d99a10 3px 6px);}
+.cm-labels {display: flex; gap: 2px;}
+.cm-labels > div {font-size: 11px; color: var(--ink-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;}
+.cm-sig {display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 10px; padding: 8px 0; border-top: 1px solid #efede7;}
+.cm-sig:first-of-type {border-top: 0;}
+.cm-sig .nm {font-size: 13px; font-weight: 600; color: var(--ink);}
+.cm-sig .nm .w {font-weight: 500; color: var(--ink-3); font-size: 11.5px; margin-left: 4px;}
+.cm-sig .val {font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink);}
+.cm-sig .note {grid-column: 1 / -1; font-size: 12px; color: var(--ink-3); line-height: 1.45;}
+.weakest {display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 700; color: #7a5a00;
+  background: #fdf5dc; border: 1px solid #efd995; border-radius: 4px; padding: 1px 5px; margin-left: 6px; letter-spacing: .02em;
+  vertical-align: 1px; text-transform: uppercase;}
+.weakest .ms {font-size: 12px;}
+/* ---------- why P1 ---------- */
+.sev-top {display: flex; align-items: center; gap: 10px;}
+.sev-pts {font-size: 34px; font-weight: 650; letter-spacing: -0.02em; line-height: 1; color: var(--ink);}
+.ruler {position: relative; margin: 30px 0 8px 0;}
+.ruler .bands {display: flex; height: 10px; gap: 2px;}
+.ruler .bands > div {height: 100%%; border-radius: 2px;}
+.ruler .marker {position: absolute; top: -24px; transform: translateX(-50%%); text-align: center;}
+.ruler .marker b {display: block; font-size: 11px; font-weight: 700; color: var(--ink); white-space: nowrap;}
+.ruler .marker i {display: block; width: 2px; height: 26px; background: var(--ink); margin: 2px auto 0 auto;}
+.ruler .ticks {position: relative; height: 16px; font-size: 10.5px; color: var(--ink-3);}
+.ruler .ticks span {position: absolute; transform: translateX(-50%%); white-space: nowrap; top: 3px;
+  font-variant-numeric: tabular-nums;}
+.ledger {width: 100%%; border-collapse: collapse; font-size: 12.8px; margin-top: 6px;}
+.ledger td {padding: 6px 0; border-top: 1px solid #efede7; vertical-align: top;}
+.ledger td.f {color: var(--ink-2); width: 40%%; padding-right: 8px;}
+.ledger td.v {color: var(--ink);}
+.ledger td.p {text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; white-space: nowrap; padding-left: 8px;}
+.ledger tr.tot td {border-top: 1.5px solid var(--ink); font-weight: 700; color: var(--ink);}
+/* ---------- impact ---------- */
+.imp-sum {font-size: 13.5px; line-height: 1.55; color: var(--ink); margin-bottom: 12px;}
+.figs {display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 0; border: 1px solid var(--line);
+  border-radius: var(--r-sm); overflow: hidden;}
+.figs > div {padding: 9px 11px; border-left: 1px solid var(--line); min-width: 0;}
+.figs > div:first-child {border-left: 0;}
+.figs .fv {font-size: 19px; font-weight: 650; color: var(--ink); letter-spacing: -0.01em; white-space: nowrap;}
+.figs .fv small {font-size: 11.5px; color: var(--ink-3); font-weight: 550; letter-spacing: 0;}
+.figs .fl {font-size: 11.5px; color: var(--ink-3); line-height: 1.35;}
+.kv {display: grid; grid-template-columns: 112px minmax(0,1fr); gap: 6px 10px; font-size: 12.8px; margin-top: 12px;}
+.kv .k {color: var(--ink-3);}
+.kv .v {color: var(--ink); min-width: 0; overflow-wrap: anywhere;}
+.bul {margin: 10px 0 0 0; padding-left: 18px; font-size: 12.8px; color: var(--ink-2);}
+.bul li {margin: 2px 0;}
+/* ---------- release guard ---------- */
+.ba {display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; border: 1px solid var(--line);
+  border-radius: var(--r-sm); padding: 12px 14px; background: var(--surface-2);}
+.ba .side .l {font-size: 11px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3);}
+.ba .side .v {font-size: 26px; font-weight: 650; color: var(--ink); letter-spacing: -0.02em; line-height: 1.2;}
+.ba .side .v small {font-size: 12px; color: var(--ink-3); font-weight: 550; letter-spacing: 0;}
+.ba .side .d {font-size: 11.5px; color: var(--ink-3);}
+.ba .mid {text-align: center; color: var(--ink-3);}
+.ba .mid .ms {font-size: 22px;}
+.ba .mid .x {display: block; font-size: 12px; font-weight: 700; color: #a12626;}
+.ba .mid .x.ok {color: #1d6b2a;}
+.vers {font-family: var(--font-mono); font-size: 13px; color: var(--ink-2);}
+.vers b {color: var(--ink); font-weight: 600;}
+/* ---------- ask ---------- */
+.trace {border-left: 2px solid var(--line); margin: 4px 0 4px 6px; padding: 2px 0 2px 16px;}
+.tstep {position: relative; padding: 6px 0 10px 0;}
+.tstep::before {content: ""; position: absolute; left: -22px; top: 11px; width: 10px; height: 10px; border-radius: 50%%;
+  background: var(--surface); border: 2px solid var(--accent);}
+.tstep .tt {font-size: 13px;}
+.tstep .tt b {font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; color: var(--accent-700);}
+.tstep .tt .args {font-family: var(--font-mono); font-size: 12px; color: var(--ink-2);}
+.q {margin-top: 7px; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: var(--surface);}
+.q .qh {display: flex; gap: 8px; align-items: center; padding: 5px 10px; background: var(--surface-2);
+  border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--ink-2);}
+.q .qh .rows {margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink);}
+.q .qh .rows.err {color: #a12626;}
+.q pre {margin: 0; padding: 8px 10px; font-family: var(--font-mono); font-size: 12px; white-space: pre-wrap;
+  overflow-wrap: anywhere; color: var(--ink); background: var(--surface);}
+.sugg {display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--ink-3); margin: 4px 0 6px 0;}
+/* ---------- login ---------- */
+.st-key-loginbrand {background: var(--shell); border-radius: var(--r-lg); padding: 34px 34px 28px 34px !important;
+  min-height: 520px; background-image: radial-gradient(circle at 85%% 10%%, rgba(142,162,255,.13), transparent 45%%);}
+.lb-logo {display: flex; gap: 12px; align-items: center;}
+.lb-logo img {width: 40px; height: 40px;}
+.lb-logo .b1 {font-size: 12px; color: var(--shell-ink-2); font-weight: 600; letter-spacing: .02em;}
+.lb-logo .b2 {font-size: 19px; color: #fff; font-weight: 650; letter-spacing: -0.01em;}
+.lb-h {font-size: 27px; line-height: 1.25; color: #fff; font-weight: 650; letter-spacing: -0.02em; margin: 46px 0 10px 0;
+  max-width: 460px;}
+.lb-p {color: #b9bfcc; font-size: 14px; line-height: 1.6; max-width: 460px;}
+.lb-list {margin-top: 26px; display: grid; gap: 14px;}
+.lb-item {display: grid; grid-template-columns: 30px minmax(0,1fr); gap: 10px; color: #c9ced9; font-size: 13px; line-height: 1.5;}
+.lb-item .ms {font-size: 19px; color: var(--shell-accent); background: #20253a; border-radius: 7px; width: 30px; height: 30px;
+  display: grid; place-items: center;}
+.lb-item b {color: #fff; font-weight: 600; display: block;}
+.lb-foot {margin-top: 34px; font-size: 11.5px; color: #7f879a; border-top: 1px solid var(--shell-line); padding-top: 14px;}
+.st-key-loginform {background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+  padding: 30px 30px 24px 30px !important; box-shadow: var(--shadow-2);}
+.lf-h {font-size: 20px; font-weight: 650; color: var(--ink); letter-spacing: -0.01em;}
+.lf-s {font-size: 13px; color: var(--ink-3); margin: 4px 0 4px 0;}
+.demo-ids {font-size: 12px; color: var(--ink-2); background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: var(--r-sm); padding: 10px 12px; line-height: 1.6;}
+.demo-ids code {font-size: 11.5px;}
+"""
+
+
+def _tone_css() -> str:
+    return "\n".join(f".tone-{k} {{background:{bg}; border-color:{bd}; color:{ink};}}" for k, (bg, bd, ink) in TONES.items())
+
+
+def inject_css() -> None:
+    st.html("<style>" + CSS % {"vars": _root_vars(), "font_ui": FONT_UI, "font_mono": FONT_MONO,
+                                "tones": _tone_css()} + "</style>")
+
+
+# ---------------------------------------------------------------------------------------------
+# Layout primitives
+# ---------------------------------------------------------------------------------------------
+
+def page_header(title: str, sub: str | None = None, eyebrow: str | None = None, crumbs: list[str] | None = None) -> None:
+    eyebrow = eyebrow or st.session_state.get("_group")
+    crumb = ""
+    if crumbs:
+        crumb = '<div class="crumbs">' + icon("chevron_right").join(
+            (f"<b>{esc(c)}</b>" if i == len(crumbs) - 1 else esc(c)) for i, c in enumerate(crumbs)) + "</div>"
+    st.html(f'{crumb}<div class="phead"><div>{f"<div class=eyebrow>{esc(eyebrow)}</div>" if eyebrow and not crumbs else ""}'
+            f'<h1>{esc(title)}</h1>{f"<div class=sub>{sub}</div>" if sub else ""}</div></div>')
+
+
+def context_bar(meta: dict[str, Any], user: dict[str, Any], scope: str, window: int) -> None:
+    """Top bar on every page: client, scope and window, data status, model mode, signed-in role."""
+    if meta.get("clock") == "data":
+        status = (f'<span class="status" title="Sample batch; the clock is pinned to the newest event">'
+                  f'<i class="pulse sample"></i>Sample data · pinned {esc(hhmm(meta.get("now")))} UTC</span>')
+    elif meta.get("demo"):
+        status = '<span class="status"><i class="pulse live"></i>Live demo · synthetic data</span>'
+    else:
+        status = '<span class="status"><i class="pulse live"></i>Live · polling sources</span>'
+    llm = meta.get("llm") or "none"
+    mode = "Evidence mode · offline" if llm == "none" else f"LLM · {llm}"
+    win = f"Last {window // 60} h" if window >= 60 else f"Last {window} min"
+    role = ROLE_LABEL.get(user.get("role", ""), str(user.get("role", "")).replace("_", " ").title())
+    st.html(
+        f'<div class="ctxbar">'
+        f'<span class="grp">{icon("apartment")}<span class="k">Client</span><span class="v">{esc(meta.get("client") or "–")}</span></span>'
+        f'<span class="sep"></span>'
+        f'<span class="grp">{icon("filter_alt")}<span class="k">Scope</span><span class="v">{esc(scope)}</span>'
+        f'<span class="k">·</span><span class="v">{esc(win)}</span></span>'
+        f'<span class="sep"></span>{status}'
+        f'<span class="spacer"></span>'
+        f'<span class="grp" title="How guides are written">{icon("psychology")}<span class="k">{esc(mode)}</span></span>'
+        f'<span class="sep"></span>'
+        f'<span class="who"><span class="av">{esc(initials(user.get("name", "")))}</span>'
+        f'<span><span class="v">{esc(user.get("name", ""))}</span> <span class="k">· {esc(role)} · read-only</span></span></span>'
+        f'</div>')
+
+
+def card(body: str, title: str | None = None, sub: str | None = None, ic: str | None = None, right: str = "",
+         cls: str = "", eyebrow: str | None = None) -> str:
+    head = ""
+    if title or right:
+        head = (f'<div class="card-h"><span class="t">{icon(ic) if ic else ""}{esc(title or "")}</span>'
+                f'{f"<span class=s>{sub}</span>" if sub else ""}<span class="r">{right}</span></div>')
+    eb = f'<div class="eyebrow" style="margin-bottom:6px">{eyebrow}</div>' if eyebrow else ""
+    return f'<div class="card {cls}">{eb}{head}{body}</div>'
+
+
+def show(markup: str) -> None:
+    st.html(markup)
+
+
+def section_title(title: str, sub: str | None = None, ic: str | None = None, right: str = "") -> None:
+    st.html(f'<div class="card-h" style="margin:14px 0 8px 0"><span class="t" style="font-size:15.5px">'
+            f'{icon(ic) if ic else ""}{esc(title)}</span>{f"<span class=s>{sub}</span>" if sub else ""}'
+            f'<span class="r">{right}</span></div>')
+
+
+def kpis(items: list[dict[str, Any]]) -> None:
+    """Stat tiles: label, value (proportional figures), optional unit and one line of context."""
+    tiles = []
+    for it in items:
+        unit = f"<small>{esc(it['unit'])}</small>" if it.get("unit") else ""
+        tip = f' title="{esc(it["help"])}"' if it.get("help") else ""
+        tiles.append(f'<div class="kpi{" attn" if it.get("attn") else ""}"{tip}>'
+                     f'<div class="l">{icon(it["icon"]) if it.get("icon") else ""}{esc(it["label"])}</div>'
+                     f'<div class="v">{it["value"]}{unit}</div>'
+                     f'<div class="c">{it.get("context") or "&nbsp;"}</div></div>')
+    st.html(f'<div class="kpis" style="--n:{len(items)}">{"".join(tiles)}</div>')
+
+
+def notice(kind: str, ic: str, body: str, meta: str = "") -> None:
+    st.html(f'<div class="notice {kind}">{icon(ic)}<div class="grow">{body}</div>'
+            f'{f"<div class=meta>{meta}</div>" if meta else ""}</div>')
+
+
+def empty_state(ic: str, title: str, detail: str = "") -> None:
+    st.html(f'<div class="empty">{icon(ic)}<div class="t">{esc(title)}</div>'
+            f'{f"<div class=d>{esc(detail)}</div>" if detail else ""}</div>')
+
+
+def sparkline(values: list[float], width: int = 84, height: int = 24) -> str:
+    """12-point trend: de-emphasis ink with the current period dotted in the accent (inline SVG)."""
+    vals = [float(v or 0) for v in values or []]
+    if not vals or max(vals) <= 0:
+        return f'<svg class="spark" width="{width}" height="{height}"><line x1="1" x2="{width - 4}" y1="{height - 3}" ' \
+               f'y2="{height - 3}" stroke="{T["line_strong"]}" stroke-width="1.5"/></svg>'
+    top = max(vals)
+    n = len(vals)
+    pts = [(2 + i * (width - 8) / max(n - 1, 1), height - 3 - (v / top) * (height - 7)) for i, v in enumerate(vals)]
+    d = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
+    area = f"2,{height - 3} " + d + f" {pts[-1][0]:.1f},{height - 3}"
+    lx, ly = pts[-1]
+    return (f'<svg class="spark" width="{width}" height="{height}" role="img" aria-label="Trend, peak {top:.0f} per bucket">'
+            f'<polygon points="{area}" fill="{T["ink_3"]}" fill-opacity=".10"/>'
+            f'<polyline points="{d}" fill="none" stroke="{T["ink_3"]}" stroke-width="1.5" stroke-linejoin="round" '
+            f'stroke-linecap="round"/><circle cx="{lx:.1f}" cy="{ly:.1f}" r="2.6" fill="{T["accent"]}" stroke="#fff" '
+            f'stroke-width="1.2"/></svg>')
+
+
+def mini_meter(value: float | None) -> str:
+    if value is None:
+        return ""
+    v = min(max(float(value), 0.0), 1.0)
+    return f'<span class="meter" aria-hidden="true"><i style="width:{v * 100:.0f}%"></i></span>'
+
+
+# ---------------------------------------------------------------------------------------------
+# Clickable data table (components v2: rendered in the page DOM, rows report clicks back to Python)
+# ---------------------------------------------------------------------------------------------
+
+_TABLE_JS = """
+export default function(component) {
+  const { data, setTriggerValue, parentElement } = component;
+  let root = parentElement.querySelector(':scope > .ela-table');
+  if (!root) { root = document.createElement('div'); root.className = 'ela-table'; parentElement.appendChild(root); }
+  if (root.getAttribute('data-sig') !== data.sig) { root.innerHTML = data.html; root.setAttribute('data-sig', data.sig); }
+  root.querySelectorAll('tr[data-id]').forEach((row) => {
+    const open = () => setTriggerValue('open', row.getAttribute('data-id'));
+    row.onclick = open;
+    row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+  });
+}
+"""
+try:
+    _TABLE = st.components.v2.component("ela_clickable_table", js=_TABLE_JS, isolate_styles=False)
+except Exception:  # noqa: BLE001  (older Streamlit without components v2: fall back to a static table)
+    _TABLE = None
+
+
+def table(columns: list[tuple[str, str]], rows: list[dict[str, Any]], key: str, row_id: str | None = None,
+          caption: str | None = None) -> str | None:
+    """Render a designed table. ``columns`` is [(header, css class)], rows hold pre-rendered HTML cells under
+    the header names. If ``row_id`` names a row field, rows are clickable and the clicked id is returned."""
+    head = "".join(f'<th class="{c}">{esc(h)}</th>' for h, c in columns)
+    if row_id:
+        head += '<th class="go"></th>'
+    body = []
+    for r in rows:
+        cells = "".join(f'<td class="{c}">{r.get(h, "")}</td>' for h, c in columns)
+        if row_id:
+            body.append(f'<tr class="click" tabindex="0" data-id="{esc(r[row_id])}" title="Open the resolution guide">'
+                        f'{cells}<td class="go">{icon("chevron_right")}</td></tr>')
+        else:
+            body.append(f"<tr>{cells}</tr>")
+    markup = f'<div class="dt-wrap"><table class="dt"><thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>'
+    if caption:
+        markup += f'<div class="foot">{caption}</div>'
+    if not row_id or _TABLE is None:
+        st.html(markup)
+        return None
+    sig = str(abs(hash(markup)))
+    res = _TABLE(data={"html": markup, "sig": sig}, key=key, on_open_change=lambda: None)
+    return getattr(res, "open", None) if res is not None else None
+
+
+# ---------------------------------------------------------------------------------------------
+# Log viewer with evidence anchors
+# ---------------------------------------------------------------------------------------------
+
+def log_view(lines: list[dict[str, Any]], refs: dict[str, list[str]] | None = None,
+             colors: dict[str, str] | None = None, cited: bool = True) -> None:
+    """Masked log excerpt. Cited lines are marked and carry the labels of the claims that cite them;
+    citation chips elsewhere on the page link here (#ev-log-N)."""
+    refs = refs or {}
+    rows = []
+    for ln in lines:
+        lid = ln.get("id") or ""
+        is_hit = cited and (ln.get("cited") or lid in refs)
+        cls = "hit" if is_hit else ("own" if ln.get("own") else "ctx")
+        msg = esc(ln.get("message", ""))
+        if ln.get("stack"):
+            stack = "\n".join(str(ln["stack"]).splitlines()[:6])
+            msg += f'\n<span class="stack">{esc(stack)}</span>'
+        tags = "".join(f'<span class="ref">{esc(r)}</span>' for r in refs.get(lid, [])) if is_hit else ""
+        lvl = esc(ln.get("level", ""))
+        rows.append(
+            f'<div class="ln {cls}" id="{anchor_id(lid)}"><span class="g"><b>{esc(hhmm(ln.get("ts"), True))}</b>{esc(lid)}</span>'
+            f'<span class="lvl lvl-{lvl}">{lvl}</span><span class="s">{svc_label(ln.get("service", ""), colors)}</span>'
+            f'<span class="m">{msg}</span><span class="refs">{tags}</span></div>')
+    legend = (f'<span class="lg"><i class="sw" style="background:{T["accent"]}"></i>Cited by the guide '
+              f'(labels show which claim)</span><span class="lg"><i class="sw" style="background:{T["line_strong"]}"></i>'
+              f'This template</span><span class="lg"><i class="sw" style="background:#fff;border:1px solid {T["line"]}"></i>'
+              f'Context, same application ±5 min</span><span class="lg" style="margin-left:auto">All values masked</span>')
+    st.html(f'<div class="logv"><div class="logv-h">{legend}</div>{"".join(rows)}</div>')
+
+
+# ---------------------------------------------------------------------------------------------
+# Guide signature panels
+# ---------------------------------------------------------------------------------------------
+
+SIGNAL_WEIGHTS = (("retrieval", 0.30), ("classifier", 0.25), ("consistency", 0.25), ("evidence", 0.20))
+
+
+def confidence_meter(conf: dict[str, Any] | None) -> str:
+    """Segmented bar: one segment per signal, width = its weight in the score, fill = the signal's value.
+    The filled length therefore adds up to the score. The weakest signal is hatched and labelled."""
+    conf = conf or {}
+    score = float(conf.get("score") or 0.0)
+    sig = conf.get("signals") or {}
+    notes = sig.get("notes") or {}
+    vals = {k: float(sig.get(k) or 0.0) for k, _ in SIGNAL_WEIGHTS}
+    weakest = conf.get("weakest") or (min(vals, key=vals.get) if vals else "")
+    segs, labels, rows = [], [], []
+    for k, w in SIGNAL_WEIGHTS:
+        v = min(max(vals[k], 0.0), 1.0)
+        weak = " weak" if k == weakest else ""
+        segs.append(f'<div class="cm-seg{weak}" style="flex:{w}" title="{k.title()} {v:.2f} × weight {w:.2f}">'
+                    f'<i style="width:{v * 100:.1f}%"></i></div>')
+        labels.append(f'<div style="flex:{w}">{k.title()}</div>')
+        flag = f'<span class="weakest">{icon("south_east")}Weakest</span>' if k == weakest else ""
+        rows.append(f'<div class="cm-sig"><span class="nm">{k.title()}<span class="w">×{w:.2f}</span>{flag}</span>'
+                    f'<span class="val">{v:.2f}</span>'
+                    f'{f"<span class=note>{esc(notes[k])}</span>" if notes.get(k) else ""}</div>')
+    head = (f'<div class="cm-top"><span class="cm-score">{score:.2f}</span><span class="cm-of">of 1.00</span>'
+            f'<span style="margin-left:auto">{band_chip(conf.get("band"))}</span></div>')
+    foot = ('<div class="foot">Each segment is one signal; its width is the signal\'s weight and its fill the signal\'s '
+            'value, so the filled length is the score. High ≥ 0.75 · medium ≥ 0.50 · below that the guide escalates.</div>')
+    return head + f'<div class="cm-bar" role="img" aria-label="Confidence {score:.2f}">{"".join(segs)}</div>' \
+        f'<div class="cm-labels">{"".join(labels)}</div><div style="margin-top:8px">{"".join(rows)}</div>' + foot
+
+
+def severity_explainer(detail: dict[str, Any] | None, severity: str | None) -> str | None:
+    """Why this severity: the points ledger and where the total falls on the P4-P1 ruler."""
+    if not detail:
+        return None
+    sev = detail.get("severity") or severity or "P4"
+    pts = detail.get("points")
+    reasons = detail.get("reasons") or []
+    th = detail.get("thresholds") or {}
+    label = detail.get("label") or SEVERITY.get(sev, SEVERITY["P4"])[2]
+    tone, ic, _ = SEVERITY.get(sev, SEVERITY["P4"])
+    out = [f'<div class="sev-top">{chip(f"{sev} · {label}", tone, ic, cls="sev")}'
+           + (f'<span class="sev-pts" style="margin-left:auto">{float(pts):.1f}</span><span class="cm-of">points</span>'
+              if pts is not None else "") + "</div>"]
+    try:
+        p1, p2, p3 = float(th["P1"]), float(th["P2"]), float(th["P3"])
+        top = max(p1 * 1.4, float(pts or 0) * 1.08, p1 + 1)
+        bands = [("P4", 0, p3), ("P3", p3, p2), ("P2", p2, p1), ("P1", p1, top)]
+        bdivs = "".join(f'<div style="flex:{hi - lo};background:{TONES[SEVERITY[k][0]][1]}" title="{k}: {lo:g} points and up"></div>'
+                        for k, lo, hi in bands)
+        ticks = "".join(f'<span style="left:{lo / top * 100:.1f}%">{k} ≥ {lo:g}</span>' for k, lo, _ in bands[1:])
+        marker = ""
+        if pts is not None:
+            marker = (f'<div class="marker" style="left:{min(float(pts) / top, 1) * 100:.1f}%">'
+                      f'<b>{float(pts):.1f}</b><i></i></div>')
+        out.append(f'<div class="ruler">{marker}<div class="bands">{bdivs}</div><div class="ticks">{ticks}</div></div>')
+    except (KeyError, TypeError, ValueError):
+        pass
+    if reasons:
+        trs = "".join(f'<tr><td class="f">{esc(r.get("factor"))}</td><td class="v">{esc(r.get("value"))}</td>'
+                      f'<td class="p">+{float(r.get("points") or 0):.1f}</td></tr>' for r in reasons)
+        total = f'<tr class="tot"><td class="f">Total</td><td></td><td class="p">{float(pts):.1f}</td></tr>' \
+            if pts is not None else ""
+        out.append(f'<table class="ledger">{trs}{total}</table>')
+    foot = []
+    levels = detail.get("levels") or {}
+    if levels:
+        foot.append("Events by level: " + " · ".join(f"{num(v)} {esc(k)}" for k, v in
+                                                     sorted(levels.items(), key=lambda kv: -(kv[1] or 0))))
+    by_platform = detail.get("by_platform") or {}
+    if by_platform:
+        foot.append("Read from: " + " · ".join(
+            f'{platform_badge(pl)} ' + ", ".join(f"{num(n)} {esc(lv)}" for lv, n in (counts or {}).items())
+            for pl, counts in by_platform.items()))
+    if foot:
+        out.append('<div class="foot">' + "<br>".join(foot) + "</div>")
+    return "".join(out)
+
+
+TREND = {"rising": ("critical", "trending_up", "Rising"), "steady": ("neutral", "trending_flat", "Steady"),
+         "falling": ("good", "trending_down", "Falling"), "new": ("serious", "fiber_new", "New"),
+         "quiet": ("neutral", "pause_circle", "Quiet")}
+
+
+def trend_chip(trend: str | None) -> str:
+    if trend not in TREND:
+        return ""
+    tone, ic, label = TREND[trend]
+    return chip(label, tone, ic, title="Error rate in the last 15 minutes against the 15 minutes before")
+
+
+def _svc_item(x: Any) -> tuple[str, str]:
+    """(name, detail) for a service entry that may be a dict or a plain string."""
+    if isinstance(x, dict):
+        name = x.get("service") or "?"
+        bits = [x.get("relation"), PLATFORM_LABEL.get(x.get("platform"), x.get("platform"))]
+        if x.get("errors") is not None:
+            bits.append(f"{num(x['errors'])} errors")
+        if x.get("distance") is not None:
+            bits.append(f"{x['distance']} hop{'s' if x['distance'] != 1 else ''} away")
+        if x.get("tier"):
+            bits.append(f"tier {x['tier']}")
+        return name, " · ".join(str(b) for b in bits if b) + (f" · {x['why']}" if x.get("why") else "")
+    return str(x), ""
+
+
+def impact_panel(impact: dict[str, Any] | None, targets: set[str] | None = None) -> str | None:
+    """'If not fixed': live rate and trend, requests affected so far, the projection for the next hour,
+    who is affected or at risk, the business service and the precedent."""
+    if not impact:
+        return None
+    out = []
+    summary = re.sub(r"^\s*If (nothing is done|not fixed)\s*:\s*", "", impact.get("summary") or "", flags=re.I)
+    if summary:
+        out.append(f'<div class="imp-sum">{rich(summary[:1].upper() + summary[1:], targets, bare=False)}</div>')
+    label = impact.get("label") or ("failed requests" if (impact.get("level") or "ERROR") != "WARN" else "requests with warnings")
+    rate, prev = impact.get("rate_per_min"), impact.get("previous_rate_per_min")
+    affected = impact.get("affected_requests", impact.get("failed_requests"))
+    figs = []
+    if rate is not None:
+        was = f"previous 15 min {float(prev):.1f}/min" if prev is not None else "events per minute"
+        figs.append(f'<div><div class="fv">{float(rate):,.1f}<small> /min</small></div><div class="fl">Now · {esc(was)}</div></div>')
+    if affected is not None:
+        dur = impact.get("duration_minutes")
+        since = f" in {float(dur):.0f} min" if dur is not None else " so far"
+        basis = f' title="Counted as {esc(impact["basis"])}"' if impact.get("basis") else ""
+        figs.append(f'<div{basis}><div class="fv">{num(affected)}</div><div class="fl">{esc(label.capitalize())}{esc(since)}</div></div>')
+    if impact.get("projected_next_hour") is not None:
+        figs.append(f'<div><div class="fv">~{num(impact["projected_next_hour"])}</div>'
+                    f'<div class="fl">More in the next hour at this rate</div></div>')
+    if figs:
+        out.append(f'<div class="figs" style="grid-template-columns:repeat({len(figs)},minmax(0,1fr))">{"".join(figs)}</div>')
+    kv = []
+    biz = impact.get("business") or {}
+    if biz:
+        tier = biz.get("tier", biz.get("criticality"))
+        kv.append(("Business service", " · ".join(x for x in (esc(biz.get("display_name")), f"tier {tier}" if tier else "",
+                                                                  esc(biz.get("owner_team"))) if x)))
+    aff = impact.get("affected_services") or []
+    if aff:
+        kv.append(("Already affected", "".join(
+            f'<div>{svc_label(n)} <span class="muted">{esc(d)}</span></div>' for n, d in map(_svc_item, aff))))
+    risk = impact.get("at_risk_services") or []
+    if risk:
+        kv.append(("At risk next", "".join(
+            f'<div>{svc_label(n)} <span class="muted">{esc(d)}</span></div>' for n, d in map(_svc_item, risk))))
+    prec = impact.get("precedent") or {}
+    if prec:
+        mttr = f" · took {float(prec['minutes_to_resolve']):.0f} min to resolve" if prec.get("minutes_to_resolve") else ""
+        happened = prec.get("what_happened") or prec.get("impact")
+        kv.append(("Precedent", f'{cite_chip(prec.get("incident"))} <b>{esc(prec.get("title"))}</b>'
+                   f'<span class="muted">{esc(mttr)}</span>'
+                   + (f'<div class="muted" style="font-size:12px;margin-top:3px">{esc(happened)}</div>' if happened else "")
+                   + (f'<div style="font-size:12px;margin-top:3px"><b>Fixed by:</b> {esc(prec["resolution"])}</div>'
+                      if prec.get("resolution") else "")))
+    if impact.get("progression"):
+        kv.append(("If it continues", rich(impact["progression"], targets, bare=False)))
+    if kv:
+        out.append('<div class="kv">' + "".join(f'<div class="k">{k}</div><div class="v">{v}</div>' for k, v in kv) + "</div>")
+    points = [p for p in impact.get("points") or [] if p]
+    if points and not kv:
+        out.append('<ul class="bul">' + "".join(f"<li>{rich(p, targets, bare=False)}</li>" for p in points) + "</ul>")
+    foot = []
+    if impact.get("basis"):
+        foot.append(f"Counted as {esc(impact['basis'])}")
+    if impact.get("first_seen"):
+        foot.append(f"first seen {esc(hhmm(impact['first_seen'], True))} UTC")
+    foot.append("computed live when this page loaded")
+    out.append(f'<div class="foot">{icon("schedule")}{" · ".join(foot)}</div>')
+    return "".join(out) or None
+
+
+def blast_radius(corr: dict[str, Any] | None, colors: dict[str, str], targets: set[str] | None = None) -> str | None:
+    """Origin service → affected services as a path. Solid links follow a shared trace id (proven); dashed links
+    are probable (errors close in time along a known dependency)."""
+    corr = corr or {}
+    hops = corr.get("hops") or []
+    if len(hops) < 2:
+        return None
+    method = corr.get("method")
+    origin = corr.get("origin") or hops[0].get("service")
+    t0 = next((_secs(h.get("first_error")) for h in hops if h.get("service") == origin), None)
+    parts = []
+    for i, h in enumerate(hops):
+        svc = h.get("service", "?")
+        is_origin = svc == origin
+        if i:
+            link = h.get("link") or ("time+dependency" if method == "time+dependency" else "trace")
+            prob = link != "trace"
+            dt = ""
+            t = _secs(h.get("first_error"))
+            if t is not None and t0 is not None:
+                delta = t - t0
+                dt = "same second" if delta == 0 else f"{'+' if delta > 0 else '−'}{_dur(abs(delta))}"
+            label = "same trace id" if not prob else "probable"
+            tip = ("Proven: the same request (trace id) failed in both services" if not prob else
+                   "Probable, not proven: errors started close in time along a known dependency")
+            parts.append(f'<div class="link{" prob" if prob else ""}" title="{esc(tip)}"><div class="lt0">{esc(dt)}</div>'
+                         f'<div class="ln2"></div><div class="ah"></div><div class="lt">{esc(label)}</div></div>')
+        rel = h.get("relation") or ("origin" if is_origin else "")
+        rel_txt = {"origin": "Likely origin", "this service": "This service", "caller": "Caller · affected",
+                   "callee": "Callee · affected", "shared trace": "Shared trace"}.get(rel, "Likely origin" if is_origin else "Affected")
+        if h.get("distance") is not None and not is_origin:
+            rel_txt += f" · {h['distance']} hop{'s' if h['distance'] != 1 else ''}"
+        color = colors.get(svc, T["ink_3"])
+        ev = cites(h.get("evidence") or [], targets) if h.get("evidence") else ""
+        top = h.get("top_cluster")
+        parts.append(
+            f'<div class="hop{" origin" if is_origin else ""}"><div class="rel">{esc(rel_txt)}</div>'
+            f'<div class="node"><span class="dot" style="border-color:{color}"></span><span class="name">{esc(svc)}</span></div>'
+            f'<div class="info">{platform_badge(h.get("source_type"))} <span class="t">{esc(h.get("first_error") or "–")}</span>'
+            f' <span class="d">first error</span><br>{num(h.get("errors"))} errors'
+            f'{f" · top <span class=mono>{esc(top)}</span>" if top else ""}</div>'
+            f'{f"<div class=ev>{ev}</div>" if ev else ""}</div>')
+    note = corr.get("note")
+    if not note:
+        plats = ", ".join(PLATFORM_LABEL.get(p, p) for p in corr.get("platforms") or [])
+        note = (f"Followed {num(corr.get('traces'))} shared trace id(s) across {plats or 'the connected platforms'}. "
+                "Services are ordered by where errors appear first in each request.")
+    key = ('<div class="pathkey"><span><i class="k1"></i>Same trace id (proven)</span>'
+           '<span><i class="k2"></i>Probable: errors close in time along a known dependency</span>'
+           '<span>Times: first error per service, UTC; offsets relative to the origin</span></div>')
+    return f'<div class="path">{"".join(parts)}</div>{key}<div class="foot">{icon("info")}{esc(note)}</div>'
+
+
+def _secs(hms: str | None) -> int | None:
+    if not hms:
+        return None
+    m = re.match(r"^(\d{1,2}):(\d{2}):(\d{2})", str(hms))
+    if not m:
+        ts = parse_ts(hms)
+        return None if ts is None else ts.hour * 3600 + ts.minute * 60 + ts.second
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3))
+
+
+def _dur(seconds: float) -> str:
+    seconds = int(seconds)
+    if seconds < 60:
+        return f"{seconds} s"
+    if seconds < 3600:
+        return f"{seconds // 60} min {seconds % 60:02d} s" if seconds % 60 else f"{seconds // 60} min"
+    return f"{seconds // 3600} h {seconds % 3600 // 60:02d} min"
+
+
+# ---------------------------------------------------------------------------------------------
+# Charts (Altair). One axis, thin marks, validated palette, Inter.
+# ---------------------------------------------------------------------------------------------
+
+def _x(title: str | None = None, domain: list | None = None) -> alt.X:
+    scale = alt.Scale(type="utc", domain=domain) if domain else alt.Scale(type="utc")
+    return alt.X("time:T", title=title, scale=scale,
+                 axis=alt.Axis(format="%H:%M", grid=False, domainColor=BASELINE, tickColor=BASELINE,
+                               labelColor=INK_SECONDARY, labelFont="Inter", labelFontSize=11, tickCount=8,
+                               labelFlush=True))
+
+
+def _y(title: str, top: float) -> alt.Y:
+    return alt.Y("errors:Q", title=title, scale=alt.Scale(domain=[0, top], nice=False),
+                 axis=alt.Axis(gridColor=GRID, domain=False, ticks=False, labelColor=INK_SECONDARY,
+                               titleColor=INK_SECONDARY, tickCount=4, labelFont="Inter", titleFont="Inter",
+                               titleFontWeight=500, titleFontSize=11, labelFontSize=11, format=",d"))
+
+
+def _nice_top(v: float) -> float:
+    if v <= 0:
+        return 5
+    for step in (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000):
+        if v / step <= 5:
+            return float(step * (int(v / step) + 1))
+    return v * 1.2
+
+
+def _complete_minutes(timeline: dict[str, Any]) -> tuple[pd.DataFrame, list[str]]:
+    pts = pd.DataFrame(timeline.get("points") or [])
+    if pts.empty:
+        return pts, []
+    pts["time"] = pd.to_datetime(pts["time"], utc=True)
+    # complete minutes only: the minute in progress would show a false drop to zero at the right edge
+    end = pd.to_datetime(timeline["end"], utc=True).floor("min") - pd.Timedelta(minutes=1)
+    full = pd.date_range(pd.to_datetime(timeline["start"], utc=True).ceil("min"), end, freq="min")
+    services = sorted(pts["service"].unique())
+    grid = pd.MultiIndex.from_product([full, services], names=["time", "service"])
+    pts = pts.groupby(["time", "service"], as_index=True)["errors"].sum().reindex(grid, fill_value=0).reset_index()
+    return pts, services
+
+
+def error_rate_chart(timeline: dict[str, Any], colors: dict[str, str], height: int = 210) -> alt.LayerChart | None:
+    """Errors per minute by service: deploy markers, direct end labels (with leader lines when ends
+    converge), legend, and a hover crosshair with every service's value."""
+    pts, services = _complete_minutes(timeline)
+    if pts.empty or pts["errors"].sum() == 0:
+        return None
+    top = _nice_top(float(pts["errors"].max()))
+    domain = [s for s in colors if s in services] or services
+    color = alt.Color("service:N", title=None, scale=alt.Scale(domain=domain, range=[colors.get(s, SERIES[0]) for s in domain]),
+                      legend=alt.Legend(orient="top", direction="horizontal", labelColor=INK, labelFont="Inter",
+                                        labelFontSize=12, symbolType="stroke", symbolStrokeWidth=2.5, symbolSize=180,
+                                        offset=6, padding=0, labelLimit=200))
+    y = _y("Errors / min", top)
+    base = alt.Chart(pts).encode(x=_x(), y=y, color=color)
+    lines = base.mark_line(strokeWidth=2, interpolate="monotone", strokeCap="round", strokeJoin="round")
+    # end labels: spread apart by at least one label height; a short leader joins label and line end
+    last_t = pts["time"].max()
+    last = pts[pts["time"] == last_t].sort_values("errors", ascending=False).reset_index(drop=True)
+    plot_h = max(height - 30, 60)
+    gap = top * 15 / plot_h
+    ys: list[float] = []
+    for v in last["errors"]:
+        ys.append(min(float(v), ys[-1] - gap) if ys else float(v))
+    if ys and ys[-1] < gap * 0.4:
+        shift = gap * 0.4 - ys[-1]
+        ys = [v + shift for v in ys]
+    last["label_y"] = ys
+    leaders = alt.Chart(last).mark_rule(strokeWidth=1, color=BASELINE, x2Offset=7).encode(
+        x=_x(), x2="time:T", y=alt.Y("errors:Q", scale=alt.Scale(domain=[0, top], nice=False)), y2="label_y:Q")
+    labels = alt.Chart(last).mark_text(align="left", dx=10, fontSize=11, font="Inter", color=INK_SECONDARY).encode(
+        x=_x(), y=alt.Y("label_y:Q", scale=alt.Scale(domain=[0, top], nice=False)), text="service:N")
+    ends = alt.Chart(last).mark_point(filled=True, size=44, stroke="white", strokeWidth=2, opacity=1).encode(
+        x=_x(), y=y, color=color)
+    hover = alt.selection_point(nearest=True, on="pointerover", fields=["time"], empty=False)
+    wide = pts.pivot_table(index="time", columns="service", values="errors", fill_value=0).reset_index()
+    tips = [alt.Tooltip("time:T", title="Minute (UTC)", format="%H:%M", formatType="utc")] + [
+        alt.Tooltip(f"{s}:Q", title=s, format=",d") for s in services]
+    hit = alt.Chart(wide).mark_rule(strokeWidth=16, opacity=0).encode(x=_x(), tooltip=tips).add_params(hover)
+    cross = alt.Chart(wide).mark_rule(color=BASELINE, strokeWidth=1).encode(x=_x()).transform_filter(hover)
+    dots = base.mark_point(filled=True, size=60, stroke="white", strokeWidth=2, opacity=1).transform_filter(hover)
+    layers = [lines, leaders, labels, ends, cross, dots, hit]
+    deps = pd.DataFrame(timeline.get("deployments") or [])
+    if not deps.empty:
+        deps["time"] = pd.to_datetime(deps["time"], utc=True)
+        deps["label"] = deps.apply(lambda r: f"{r['service']} {r['version']} deployed {r['time']:%H:%M}", axis=1)
+        rule = alt.Chart(deps).mark_rule(color=INK_SECONDARY, strokeDash=[6, 4], strokeWidth=1.5).encode(
+            x=_x(), tooltip=[alt.Tooltip("label:N", title="Deployment")])
+        text = alt.Chart(deps).mark_text(align="right", dx=-6, dy=2, baseline="top", color=INK_SECONDARY, font="Inter",
+                                         fontSize=11).encode(x=_x(), y=alt.value(0), text="label:N")
+        layers = [rule, text] + layers
+    return (alt.layer(*layers).properties(height=height, padding={"left": 4, "right": 110, "top": 4, "bottom": 2})
+            .configure_view(strokeWidth=0).configure(font="Inter"))
+
+
+def release_chart(timeline: dict[str, Any], service: str, deploy_time: str, version: str, color: str,
+                  rate_before: float | None, rate_after: float | None, after_minutes: float = 15,
+                  compare_minutes: int = 15, height: int = 170) -> alt.LayerChart | None:
+    """Before/after view for one deployment: the service's errors per minute around the deploy, the two
+    comparison windows as neutral bands and their average rates as labelled reference lines."""
+    pts, _ = _complete_minutes(timeline)
+    if pts.empty:
+        return None
+    pts = pts[pts["service"] == service]
+    dt = pd.to_datetime(deploy_time, utc=True)
+    b0, a1 = dt - pd.Timedelta(minutes=compare_minutes), dt + pd.Timedelta(minutes=after_minutes)
+    lo = b0 - pd.Timedelta(minutes=3)
+    hi = max(a1 + pd.Timedelta(minutes=3), pts["time"].max()) if not pts.empty else a1
+    pts = pts[(pts["time"] >= lo) & (pts["time"] <= hi)]
+    if pts.empty:
+        return None
+    top = _nice_top(max(float(pts["errors"].max()), float(rate_after or 0), float(rate_before or 0), 1.0))
+    dom = [lo.isoformat(), hi.isoformat()]
+    bands = pd.DataFrame([{"start": b0, "end": dt, "label": f"Before · {compare_minutes} min"},
+                          {"start": dt, "end": a1, "label": f"After · {after_minutes:g} min"}])
+    band_rect = alt.Chart(bands).mark_rect(color=WASH, opacity=1).encode(
+        x=alt.X("start:T", scale=alt.Scale(type="utc", domain=dom), axis=None), x2="end:T")
+    band_txt = alt.Chart(bands).mark_text(align="left", baseline="top", dx=6, dy=4, fontSize=10.5, font="Inter",
+                                          fontWeight=600, color=INK_SECONDARY).encode(
+        x=alt.X("start:T", scale=alt.Scale(type="utc", domain=dom)), y=alt.value(0), text="label:N")
+    y = _y("Errors / min", top)
+    line = alt.Chart(pts).mark_line(strokeWidth=2, color=color, interpolate="monotone").encode(
+        x=_x(domain=dom), y=y, tooltip=[alt.Tooltip("time:T", title="Minute (UTC)", format="%H:%M", formatType="utc"),
+                                        alt.Tooltip("errors:Q", title="Errors", format=",d")])
+    hit = alt.Chart(pts).mark_point(size=180, opacity=0).encode(
+        x=_x(domain=dom), y=y, tooltip=[alt.Tooltip("time:T", title="Minute (UTC)", format="%H:%M", formatType="utc"),
+                                        alt.Tooltip("errors:Q", title="Errors", format=",d")])
+    refs = []
+    for (s, e, v, name) in ((b0, dt, rate_before, "avg before"), (dt, a1, rate_after, "avg after")):
+        if v is None:
+            continue
+        refs.append({"start": s, "end": e, "errors": float(v), "label": f"{name} {float(v):.1f}/min"})
+    layers = [band_rect, band_txt, line]
+    if refs:
+        rdf = pd.DataFrame(refs)
+        layers.append(alt.Chart(rdf).mark_rule(strokeDash=[6, 4], strokeWidth=1.5, color=INK_SECONDARY).encode(
+            x=alt.X("start:T", scale=alt.Scale(type="utc", domain=dom)), x2="end:T",
+            y=alt.Y("errors:Q", scale=alt.Scale(domain=[0, top], nice=False))))
+        layers.append(alt.Chart(rdf).mark_text(align="right", baseline="bottom", dx=-4, dy=-3, fontSize=10.5,
+                                               font="Inter", color=INK).encode(
+            x=alt.X("end:T", scale=alt.Scale(type="utc", domain=dom)),
+            y=alt.Y("errors:Q", scale=alt.Scale(domain=[0, top], nice=False)), text="label:N"))
+    dep = pd.DataFrame([{"time": dt, "label": f"{version} deployed {dt:%H:%M}"}])
+    layers.append(alt.Chart(dep).mark_rule(color=INK, strokeWidth=1.5).encode(x=_x(domain=dom)))
+    layers.append(alt.Chart(dep).mark_text(align="left", baseline="bottom", dx=5, fontSize=11, font="Inter",
+                                           fontWeight=600, color=INK).encode(
+        x=_x(domain=dom), y=alt.value(height - 26), text="label:N"))
+    layers.append(hit)
+    return (alt.layer(*layers).properties(height=height, padding={"left": 4, "right": 8, "top": 2, "bottom": 2})
+            .configure_view(strokeWidth=0).configure(font="Inter"))
+
+
+def bar_chart(df: pd.DataFrame, x: str, y: str, title_x: str, height: int | None = None,
+              fmt: str = ",.0f", sort: bool = True) -> alt.LayerChart:
+    """Single-series horizontal bars with value labels at the tip (no legend for one series)."""
+    height = height or 30 * len(df) + 34
+    top = float(df[x].max() or 1) * 1.16
+    base = alt.Chart(df).encode(
+        y=alt.Y(f"{y}:N", sort="-x" if sort else None, title=None,
+                axis=alt.Axis(labelColor=INK, domain=False, ticks=False, labelLimit=240, labelFont="Inter",
+                              labelFontSize=12, labelPadding=8)),
+        x=alt.X(f"{x}:Q", title=title_x, scale=alt.Scale(domain=[0, top], nice=False),
+                axis=alt.Axis(gridColor=GRID, domain=False, ticks=False, labelColor=INK_SECONDARY,
+                              titleColor=INK_SECONDARY, tickCount=4, labelFont="Inter", titleFont="Inter",
+                              titleFontWeight=500, titleFontSize=11, labelFontSize=11, format="~s")),
+        tooltip=[alt.Tooltip(f"{y}:N", title=y), alt.Tooltip(f"{x}:Q", title=title_x, format=fmt)])
+    bars = base.mark_bar(color=SERIES[0], cornerRadiusEnd=4, size=16)
+    text = base.mark_text(align="left", dx=5, color=INK, fontSize=11.5, font="Inter").encode(
+        text=alt.Text(f"{x}:Q", format=fmt))
+    return (bars + text).properties(height=height).configure_view(strokeWidth=0).configure(font="Inter")

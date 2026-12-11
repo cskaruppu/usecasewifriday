@@ -1,0 +1,24 @@
+# Demo sign-ins for local demos only. Password for each user is '<username>-demo'.
+# Change them with:  python -m error_log_analyzer set-password <username>
+# Roles: viewer, engineer, sre, knowledge_manager, admin (see error_log_analyzer/api/auth.py)
+users:
+- username: viewer
+  role: viewer
+  display_name: Vik (viewer)
+  password_hash: $2b$12$GHDDrYcJ5qlzgABxR/kbJOK2jxpWWQiC21DFy.YvVSWNjq2.bRe.i
+- username: engineer
+  role: engineer
+  display_name: Priya (support engineer)
+  password_hash: $2b$12$lCGDDhn0n4YThARQIab1G.WeoHsya/sKB5IQVDLXPbKZHO4zynFRC
+- username: sre
+  role: sre
+  display_name: Sam (SRE)
+  password_hash: $2b$12$dgBZus6tLAvL1Jm.yGSeyujOIF.Tx.RscdCFPqBUkZwdF3qEABHM2
+- username: km
+  role: knowledge_manager
+  display_name: Kim (knowledge manager)
+  password_hash: $2b$12$4nKgKncYeiSwScBXKondLORhoqVye.VCkD8nMTMDCYd5Z2Dn1J0qi
+- username: admin
+  role: admin
+  display_name: Admin
+  password_hash: $2b$12$G14libpjTe5OfKgMsgjsJeNHepP3Yc6MbDU5aPJaRdJr3NHaiIoSO

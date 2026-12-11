@@ -1,0 +1,4 @@
+# file source 'auth-gateway-logfmt'
+# window 2026-12-11T14:05:00+00:00 .. 2026-12-11T14:15:00+00:00, levels ['WARN', 'ERROR', 'FATAL'], at most 8 events
+
+file read /home/user/usecasewifriday/error-log-analyzer/analyzer/data/sample_logs/auth-gateway.log [2026-12-11T14:05:00.000Z .. 2026-12-11T14:15:00.000Z) (levels=WARN,ERROR,FATAL, services=all, max_rows=8)

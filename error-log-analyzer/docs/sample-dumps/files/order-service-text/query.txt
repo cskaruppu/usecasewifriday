@@ -1,0 +1,4 @@
+# file source 'order-service-text'
+# window 2026-12-11T14:05:00+00:00 .. 2026-12-11T14:15:00+00:00, levels ['ERROR', 'FATAL'], at most 8 events
+
+file read /home/user/usecasewifriday/error-log-analyzer/analyzer/data/sample_logs/order-service.log [2026-12-11T14:05:00.000Z .. 2026-12-11T14:15:00.000Z) (levels=ERROR,FATAL, services=all, max_rows=8)

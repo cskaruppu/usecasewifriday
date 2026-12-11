@@ -177,13 +177,21 @@ def cmd_check(config: str | None) -> int:
     print(f"  Knowledge loaded: {len(engine.articles)} KB articles, {len(engine.incidents)} incidents, "
           f"{len(engine.apps)} apps")
     print(f"  LLM: {engine.llm.label}")
-    if settings.llm.enabled:
+    if engine.llm.available:
+        # each tier of the chain on its own, so you can see which ones answer from this machine
+        for tier in engine.llm.tiers:
+            res = engine.llm.ping(tier.cfg)
+            role = "primary" if tier.index == 0 else f"fallback {tier.index}"
+            extra = f", {res['latency_ms']:.0f} ms" if res.get("latency_ms") else ""
+            print(f"  [{'ok' if res['ok'] else 'FAIL'}] LLM {role} {tier.name} ({tier.label}, privilege "
+                  f"{tier.privilege}{extra}): {res['detail']}")
         try:
             r = engine.llm.complete([{"role": "user", "content": "Reply with OK."}], purpose="check", max_tokens=5)
-            print(f"  [ok] LLM replied: {r.text.strip()[:40]}")
+            via = f" via {r.tier}" + (f" (after {', '.join(r.fell_back_from)} failed)" if r.fell_back_from else "")
+            print(f"  [ok] LLM chain answered{via}: {r.text.strip()[:40]}")
         except Exception as exc:  # noqa: BLE001
             ok = False
-            print(f"  [FAIL] LLM: {exc}")
+            print(f"  [FAIL] LLM chain: {exc}")
     engine.store.close()
     return 0 if ok else 1
 

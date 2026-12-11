@@ -349,6 +349,70 @@ def similar_summary(incidents: list[dict[str, Any]]) -> dict[str, Any] | None:
             "closest": best["id"], "text": text}
 
 
+def merged_timeline(engine: "Engine", detail: dict[str, Any], k8s: dict[str, Any], limit: int = 80) -> dict[str, Any]:
+    """One ordered timeline of the incident across services and log platforms.
+
+    It holds this signature's lines, the lines of the correlated signatures in the other services, the
+    deployments, and Kubernetes events, all around the first error. A burst of one signature in one service
+    (no gap over 2 minutes) is one entry with a count and first/last time, so 500 identical lines read as one step.
+    """
+    cluster = detail["cluster"]
+    hops = detail["correlation"].get("hops") or []
+    relation = {h["service"]: h.get("relation") for h in hops if h.get("service")}
+    relation.setdefault(cluster["service"], "this service")
+    ids = {cluster["cluster_id"]} | {cid for h in hops for cid in (h.get("clusters") or {})}
+    starts = [datetime.fromisoformat(h["first_error_at"]).timestamp() for h in hops if h.get("first_error_at")]
+    c = engine.store.one("SELECT first_seen, last_seen FROM clusters WHERE cluster_id = ?", (cluster["cluster_id"],))
+    anchor = min(starts) if starts else c["first_seen"]
+    lo = anchor - 120
+    hi = min(anchor + 30 * 60, max(c["last_seen"], anchor) + 60)
+    rows = engine.store.query(
+        f"SELECT id, ts, level, service, message, source, source_type, trace_id, cluster_id FROM events "
+        f"WHERE cluster_id IN ({','.join('?' * len(ids))}) AND ts >= ? AND ts <= ? ORDER BY ts, id LIMIT 5000",
+        [*sorted(ids), lo, hi])
+    entries: list[dict[str, Any]] = []
+    open_: dict[tuple[str, str], tuple[dict[str, Any], float]] = {}  # (service, signature) -> (entry, last ts)
+    for r in rows:
+        key = (r["service"], r["cluster_id"])
+        hit = open_.get(key)
+        if hit and r["ts"] - hit[1] <= 120:  # same burst: fold into its entry
+            hit[0]["count"] += 1
+            hit[0]["last_ts"] = from_epoch(r["ts"]).isoformat()
+            open_[key] = (hit[0], r["ts"])
+            continue
+        if len(entries) >= limit:
+            break
+        entries.append({"ts": from_epoch(r["ts"]).isoformat(), "kind": "log", "service": r["service"],
+                        "relation": relation.get(r["service"], "related"), "level": r["level"],
+                        "source": r["source"], "source_type": r["source_type"], "cluster_id": r["cluster_id"],
+                        "id": f"log:{r['id']}", "text": (r["message"] or "")[:240], "count": 1, "last_ts": None,
+                        "link": deep_link(engine, r)})
+        open_[key] = (entries[-1], r["ts"])
+    for d in engine.store.query("SELECT service, version, previous_version, ts, source FROM deployments "
+                                "WHERE ts >= ? AND ts <= ?", (lo - 30 * 60, hi)):
+        if d["service"] in relation:
+            entries.append({"ts": from_epoch(d["ts"]).isoformat(), "kind": "deploy", "service": d["service"],
+                            "relation": relation.get(d["service"]), "level": None, "source": d["source"],
+                            "source_type": None, "cluster_id": None,
+                            "id": f"deploy:{d['service']}:{d['version']}", "count": 1, "last_ts": None, "link": None,
+                            "text": f"Deployed {d['version']}" + (f" (was {d['previous_version']})"
+                                                                  if d["previous_version"] else "")})
+    for e in k8s.get("events") or []:
+        if lo - 30 * 60 <= datetime.fromisoformat(e["ts"]).timestamp() <= hi:
+            entries.append({"ts": e["ts"], "kind": "k8s", "service": cluster["service"], "relation": "this service",
+                            "level": None, "source": None, "source_type": None, "cluster_id": None, "id": e["id"],
+                            "count": 1, "last_ts": None, "link": None,
+                            "text": f"{e['kind']}" + (f" {e['pod']}" if e.get("pod") else "") + f": {e['message'][:160]}"})
+    entries.sort(key=lambda x: (x["ts"], {"deploy": 0, "k8s": 1, "log": 2}[x["kind"]]))
+    first = entries[0]["ts"] if entries else None
+    for x in entries:
+        x["offset_s"] = round(datetime.fromisoformat(x["ts"]).timestamp() - datetime.fromisoformat(first).timestamp(), 1)
+    return {"entries": entries, "services": sorted({x["service"] for x in entries}),
+            "platforms": sorted({x["source_type"] for x in entries if x["source_type"]}),
+            "start": from_epoch(lo).isoformat(), "end": from_epoch(hi).isoformat(),
+            "truncated": len(rows) == 5000 or sum(1 for x in entries if x["kind"] == "log") >= limit}
+
+
 def workspace_extras(engine: "Engine", detail: dict[str, Any], guide: "ResolutionGuide | None",
                      deployment: Any) -> dict[str, Any]:
     """Everything above for one incident; added to cluster_detail."""
@@ -365,11 +429,13 @@ def workspace_extras(engine: "Engine", detail: dict[str, Any], guide: "Resolutio
             dl = deep_link(engine, row)
             if dl:
                 links[ln["id"]] = dl
+    k8s = k8s_context(engine, c)
     return {
+        "timeline": merged_timeline(engine, detail, k8s),
         "sla": sla_risk(engine, c, guide, len(services)),
         "routing": route(engine, c["service"], band, weakest),
         "novelty": novelty(engine, c, guide, detail["new_since_deploy"]),
-        "k8s": k8s_context(engine, c),
+        "k8s": k8s,
         "deployment_marker": deployment_marker(c, deployment, detail["new_since_deploy"]),
         "similar": similar_summary(detail["incidents"]),
         "links": links,

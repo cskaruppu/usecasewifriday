@@ -170,3 +170,15 @@ def test_hops_carry_an_iso_first_error_time(api):
     d = api.get(f"/clusters/{api.clusters[0]}", headers=login(api, "engineer")).json()
     hops = d["correlation"]["hops"]
     assert hops and all(h["first_error_at"].startswith("2026-12-11T") for h in hops)
+
+
+def test_merged_timeline_spans_services_and_folds_repeats(api):
+    d = api.get(f"/clusters/{api.clusters[0]}", headers=login(api, "engineer")).json()
+    tl = d["timeline"]
+    assert set(tl["services"]) == {"payments-api", "order-service"} and tl["platforms"] == ["upload"]
+    logs = [e for e in tl["entries"] if e["kind"] == "log"]
+    assert sum(e["count"] for e in logs) == 56 and len(logs) == 2  # each service's burst is one entry
+    assert [e["ts"] for e in tl["entries"]] == sorted(e["ts"] for e in tl["entries"])
+    assert {e["relation"] for e in logs} <= {"origin", "this service", "caller", "callee", "shared trace", "related"}
+    assert any(e["kind"] == "deploy" and "2.3.1" in e["text"] for e in tl["entries"])
+    assert tl["entries"][0]["offset_s"] == 0

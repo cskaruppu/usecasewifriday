@@ -13,6 +13,7 @@ python -m error_log_analyzer sample-dump --config config\demo-docker.yaml --minu
 | [loki-demo](loki-demo/) | Grafana Loki 3.4 | Live: the Loki connector's `query_range` against the Docker demo |
 | [servicenow-events](servicenow-events/) | ServiceNow Event Management | **Illustrative**: no ServiceNow instance was available, so four `em_event` records were written in the Table API response format and served to the real ServiceNow connector. Run the same command against your instance, or a free developer instance, for real output |
 | [files](files/) | Log files | The bundled sample logs in three formats: JSON (payments-api), plain text with Python tracebacks (order-service), logfmt (auth-gateway) |
+| [out-of-memory](out-of-memory/) | Log files | Out-of-memory failures in all three runtimes (JVM heap, Node.js heap, Python workers) with Kubernetes OOMKilled restarts, from the demo generator's `batch` command (see the folder's README) |
 | [one-request-three-platforms.json](one-request-three-platforms.json) | Splunk, Elasticsearch, Loki | One failing request looked up by trace id on all three platforms |
 
 Each platform folder holds:

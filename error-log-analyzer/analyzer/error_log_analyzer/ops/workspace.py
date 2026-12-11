@@ -176,6 +176,7 @@ K8S_EVENTS = [
     ("ImagePull", re.compile(r"ErrImagePull|ImagePullBackOff", re.I)),
     ("Started", re.compile(r"\bStarted\b.*\b(Application|server)\b|listening on port|Tomcat started", re.I)),
 ]
+_RESTART_COUNT = re.compile(r"restartCount[=:\s]+(\d+)", re.I)
 
 
 def _pick(attrs: dict[str, Any], keys: tuple[str, ...]) -> str | None:
@@ -224,24 +225,30 @@ def k8s_context(engine: "Engine", c: dict[str, Any], before_min: int = 30, after
             p["version"] = r["version"] or p["version"]
             if r["cluster_id"] == c["cluster_id"]:
                 p["errors"] += 1
+        rc = _RESTART_COUNT.search(r["message"] or "")
+        if pod and rc:
+            p["max_rc"] = max(p.get("max_rc", 0), int(rc.group(1)))
         for kind, rx in K8S_EVENTS:
             if rx.search(r["message"] or ""):
                 if kind == "Started" and not pod:
                     break
                 events.append({"ts": from_epoch(r["ts"]).isoformat(), "kind": kind, "pod": pod,
                                "message": (r["message"] or "")[:240], "id": f"log:{r['id']}"})
-                if pod and kind in ("OOMKilled", "CrashLoopBackOff", "Restart"):
+                if pod and kind in ("OOMKilled", "Restart"):  # back-off events repeat; they are not restarts
                     pods[pod]["restarts"] += 1
                 if pod and kind == "OOMKilled":
                     pods[pod]["oomkilled"] += 1
                 break
     # a pod replaced by a new one during the window counts as a restart / rollout
     for p in pods.values():
+        if "max_rc" in p:  # Kubernetes' own restartCount beats counting events
+            p["restarts"] = p.pop("max_rc")
         p["first"] = from_epoch(p["first"]).isoformat()
         p["last"] = from_epoch(p["last"]).isoformat()
     pod_list = sorted(pods.values(), key=lambda p: (-p["errors"], p["first"]))
     oom = sum(1 for e in events if e["kind"] == "OOMKilled")
-    restarts = sum(1 for e in events if e["kind"] in ("OOMKilled", "CrashLoopBackOff", "Restart"))
+    restarts = (sum(p["restarts"] for p in pods.values())
+                + sum(1 for e in events if not e["pod"] and e["kind"] in ("OOMKilled", "Restart")))
     erroring = [p for p in pod_list if p["errors"]]
     if not pod_list:
         summary = "No Kubernetes fields (pod, namespace) in these logs."

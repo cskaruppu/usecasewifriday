@@ -93,6 +93,8 @@ docker compose -f deploy\local\docker-compose.yml --profile kibana up -d
 
 The analyzer's API listens on port 8100, the UI on 8501 and the demo generator's control port on 8765.
 
+In live mode, inject a failure from the sidebar (Demo scenarios), for example `jvm-heap-oom`, `node-heap-oom` or `memory-pressure` for out-of-memory crashes with Kubernetes OOMKilled restarts. The full list is in the analyzer README. Static out-of-memory sample logs are in `analyzer\data\sample_logs\out-of-memory\` (see `docs\sample-dumps\out-of-memory\README.md`).
+
 ## Add an LLM (optional)
 
 Without an LLM, the analyzer runs in evidence mode: every guide is built from the cited log lines, runbooks and past incidents, offline and repeatable. An LLM improves the reasoning and wording. Set these variables in the PowerShell window before you start a demo.

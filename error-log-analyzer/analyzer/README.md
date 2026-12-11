@@ -47,6 +47,34 @@ python -m error_log_analyzer sample                 # or: demo | demo --docker
    that ran (SPL / Elasticsearch DSL / LogQL when live platforms are queried).
 9. **Correct a category.** The classifier learns it at once and re-classifies similar templates.
 
+### Demo scenarios
+
+Inject any of these from the sidebar (Demo scenarios), with `deploy\local\start-demo.ps1 -Mode live` running, or
+through the generator's control API (`curl -X POST http://127.0.0.1:8765/inject -d "{\"scenario\": \"jvm-heap-oom\"}"`;
+`GET /scenarios` lists them). `python -m error_log_analyzer.demo.generator list` prints the same list.
+
+| Scenario | Application | What happens |
+| --- | --- | --- |
+| `db-pool-exhaustion` | payments-api | Release 2.3.1 shrinks the connection pool; HikariCP times out (KB-0213, RB-007) |
+| `refund-npe` | payments-api | Release 2.3.1 adds a NullPointerException with no KB article: the guide escalates |
+| `db-deadlock` | payments-api | MySQL deadlocks on the payment ledger |
+| `fraud-check-timeout` | payments-api | fraud-check read timeouts |
+| `tokenization-rate-limit` | payments-api | Card tokenization provider returns 429 |
+| `jwks-key-rotation` | auth-gateway | JWT verification fails after a signing-key rotation |
+| `config-missing` | order-service | Release 1.9.0 is missing PAYMENTS_BASE_URL (KeyError) |
+| `memory-pressure` | order-service | Export cache grows; workers pass 512 MB, `MemoryError`, and the container is OOMKilled (exit code 137) and restarted |
+| `jvm-heap-oom` | payments-api | Release 2.3.2 adds an unbounded cache: Full GCs, `java.lang.OutOfMemoryError: Java heap space`, OOMKilled, restartCount 1, 2, 3 ... |
+| `node-heap-oom` | auth-gateway | Session cache leak: `JavaScript heap out of memory` (exit 134) or OOMKilled, CrashLoopBackOff, ingress 502s |
+| `disk-full` | auth-gateway | Log volume full (ENOSPC) |
+| `dns-failure` | order-service | Name resolution fails for inventory-service |
+| `validation-surge` | payments-api | One partner sends invalid IBANs |
+| `tls-cert-expired` | auth-gateway | Identity provider certificate expired |
+| `log-injection` | auth-gateway | Credential stuffing with log lines that try to instruct the AI |
+
+A static out-of-memory sample set (all three runtimes, with Kubernetes OOMKilled events) is in
+`data/sample_logs/out-of-memory/` and `../docs/sample-dumps/out-of-memory/`; its README says how it was generated
+and what the analyzer finds. Upload the three files on the Upload page.
+
 ## Connecting your platforms
 
 Sources and knowledge providers are YAML entries in a config file; secrets come from environment variables

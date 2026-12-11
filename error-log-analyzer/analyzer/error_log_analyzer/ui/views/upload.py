@@ -34,8 +34,9 @@ with st.container(key="card_upload"):
                                  help="Up to 25 MB per file for an interactive upload")
     with right:
         service = st.text_input("Application name (optional)", placeholder="Taken from the log lines or the file name")
-        samples = sorted(p for p in SAMPLES.glob("*") if p.is_file()) if SAMPLES.exists() else []
-        use_sample = st.selectbox("…or try a sample file", ["—"] + [p.name for p in samples]) if samples else "—"
+        samples = sorted(p for p in SAMPLES.rglob("*.log") if p.is_file()) if SAMPLES.exists() else []
+        use_sample = (st.selectbox("…or try a sample file", ["—"] + [p.relative_to(SAMPLES).as_posix() for p in samples])
+                      if samples else "—")
         go = st.button("Analyze", type="primary", icon=":material/play_arrow:", width="stretch",
                        disabled=not files and use_sample == "—")
     st.html('<div class="chips" style="margin-top:2px">'

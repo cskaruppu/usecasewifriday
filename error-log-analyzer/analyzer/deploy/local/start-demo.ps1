@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Start the TCS AI-Driven Application Error Log Analyzer on a Windows laptop.
+  Start the TCS RootSight on a Windows laptop.
 
 .EXAMPLE
   .\deploy\local\start-demo.ps1 -Mode sample    # sample-data demo, no Docker, no network

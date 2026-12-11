@@ -209,7 +209,7 @@ def _map(props: dict[str, Any]) -> str:
 
 def to_cypher(graph: dict[str, Any]) -> str:
     """Statements that load the graph into Neo4j (MERGE on id, so running them twice changes nothing)."""
-    lines = ["// TCS AI-Driven Application Error Log Analyzer: incident graph. Paste into Neo4j Browser and run.",
+    lines = ["// TCS RootSight: incident graph. Paste into Neo4j Browser and run.",
              "// Values are masked as in the analyzer; ids are stable, so re-running updates in place."]
     for n in graph["nodes"]:
         label = n["label"] if _IDENT.match(n["label"]) else "Node"

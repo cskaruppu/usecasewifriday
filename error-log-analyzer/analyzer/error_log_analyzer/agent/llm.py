@@ -70,11 +70,13 @@ PROVIDERS: list[dict[str, Any]] = [
      "help": "Needs an API key from the Claude Console (or ANTHROPIC_API_KEY) and pip install anthropic. "
              "claude-opus-5-5 is the most capable; claude-sonnet-5-5 and claude-haiku-5-5 cost less."},
     {"provider": "openai_compatible", "title": "OpenAI-compatible gateway (e.g. TCS GenAI Lab)",
-     "models": ["azure_ai/Claude Opus 4.6"], "default_model": "azure_ai/Claude Opus 4.6", "needs_key": True,
+     "models": ["azure_ai/Claude Opus 4.6", "azure/genailab-maas-gpt-4.1", "azure/genailab-maas-gpt-5-mini",
+                "azure/genailab-maas-gpt-4.1-mini", "azure/genailab-maas-gpt-4o-mini", "azure/genailab-maas-gpt-4.1-nano"],
+     "default_model": "azure_ai/Claude Opus 4.6", "needs_key": True,
      "key_env": "ELA_GENAILAB_API_KEY", "default_api_base": "https://genailab.tcs.in",
-     "help": "A gateway that speaks the OpenAI chat API. The model name is sent exactly as written. If the "
-             "gateway uses a corporate certificate, set ca_bundle to that root CA (verify_tls: false only for a "
-             "lab gateway you trust)."},
+     "help": "A gateway that speaks the OpenAI chat API, such as the GenAI Lab LiteLLM gateway (the /litellm "
+             "path is found automatically). Use a model your key is allowed to use: Test lists them if not. For a "
+             "corporate certificate, set CA bundle to system (the Windows certificate store)."},
     {"provider": "ollama", "title": "Ollama (local, no key)", "models": ["ollama/llama3.1:8b", "ollama/qwen2.5:7b",
                                                                         "ollama/mistral:7b"],
      "default_model": "ollama/llama3.1:8b", "needs_key": False, "key_env": "",
@@ -392,7 +394,8 @@ class _Tier:
             raise LLMError(self.last_error) from exc
         except anthropic.APIStatusError as exc:
             ok = False
-            self.last_error = f"Claude API error {exc.status_code}: {str(exc.message)[:300]}"
+            self.last_error = (access_hint(str(exc.message), self.cfg, self.claude_model)
+                               or f"Claude API error {exc.status_code}: {str(exc.message)[:300]}")
             raise LLMError(self.last_error) from exc
         except anthropic.APIConnectionError as exc:
             ok = False
@@ -655,7 +658,7 @@ def _gateway_error(name: str, exc: Exception) -> str:
     if isinstance(exc, openai.AuthenticationError):
         return f"{name} rejected the API key (check ELA_GENAILAB_API_KEY or the key in settings)"
     if isinstance(exc, openai.PermissionDeniedError):
-        return f"{name}: this key may not use that model"
+        return access_hint(str(exc.message), None, None, name) or f"{name}: this key may not use that model"
     if isinstance(exc, openai.NotFoundError):
         return f"{name}: unknown model or wrong api_base (the gateway answered 404)"
     if isinstance(exc, openai.RateLimitError):
@@ -669,7 +672,8 @@ def _gateway_error(name: str, exc: Exception) -> str:
                     f"the Windows certificate store (the one your browser trusts), or a CA file path")
         return f"{name}: cannot reach the gateway (network, VPN or proxy)"
     if isinstance(exc, openai.APIStatusError):
-        return f"{name}: gateway error {exc.status_code}: {str(exc.message)[:300]}"
+        return (access_hint(str(exc.message), None, None, name)
+                or f"{name}: gateway error {exc.status_code}: {str(exc.message)[:300]}")
     return f"{name}: {type(exc).__name__}: {str(exc)[:300]}"
 
 
@@ -755,3 +759,30 @@ def extract_json(text: str) -> dict[str, Any]:
             if depth == 0:
                 return json.loads(text[start:i + 1])
     raise ValueError("Unterminated JSON object in reply")
+
+
+_ALLOWED_RX = re.compile(r"models\s*=\s*\[([^\]]*)\]?", re.I)
+
+
+def allowed_models(message: str) -> list[str]:
+    """Model names a LiteLLM gateway says this key may use ("key not allowed to access model ... models=[...]")."""
+    m = _ALLOWED_RX.search(message or "")
+    return re.findall(r"['\"]([^'\"]+)['\"]", m.group(1)) if m else []
+
+
+def access_hint(message: str, cfg: Any = None, model: str | None = None, name: str | None = None) -> str | None:
+    """A plain answer for 'this key may not use this model': the full list of models it may use, and the
+    provider to pick when a gateway address was put under the Claude provider."""
+    if "not allowed to access model" not in (message or "").lower():
+        return None
+    allowed = [m for m in allowed_models(message) if "embedding" not in m]
+    who = f"{name}: " if name else ""
+    text = f"{who}this API key may not use model {model!r}." if model else f"{who}this API key may not use that model."
+    if allowed:
+        text += " Models this key can use: " + ", ".join(allowed[:40]) + ". Put one of them in Model."
+    base = str(getattr(cfg, "api_base", "") or "") if cfg is not None else ""
+    if cfg is not None and getattr(cfg, "provider", "") == "anthropic" and base and "anthropic.com" not in base:
+        text += (" This address is a gateway (LiteLLM), not the Claude API: set Provider to "
+                 "'OpenAI-compatible gateway (e.g. TCS GenAI Lab)'. Keep Claude (Anthropic API) for your own Claude key "
+                 "with an empty Base URL.")
+    return text

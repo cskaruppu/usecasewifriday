@@ -1,6 +1,6 @@
 # Connecting Splunk, Elastic, Loki, ServiceNow and other platforms
 
-This guide connects the TCS AI-Driven Application Error Log Analyzer to your own log platforms for real-time analysis. To see what each platform returns and what the analyzer keeps, look at the [sample dumps](sample-dumps/).
+This guide connects the TCS RootSight to your own log platforms for real-time analysis. To see what each platform returns and what the analyzer keeps, look at the [sample dumps](sample-dumps/).
 
 ## How real-time works
 

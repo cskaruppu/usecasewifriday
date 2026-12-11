@@ -1,4 +1,4 @@
-# Running the TCS AI-Driven Application Error Log Analyzer on Windows
+# Running the TCS RootSight on Windows
 
 **Short answer: yes.** The analyzer runs on a Windows 10 or 11 laptop with Python 3.11 or newer. It needs no cloud service and no LLM. Three demo modes are available:
 

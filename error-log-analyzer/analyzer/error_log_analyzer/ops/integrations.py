@@ -50,7 +50,7 @@ _URL_PASSWORD_RE = re.compile(r"[a-z][a-z0-9+.-]*://[^/@\s:]*:[^/@\s]+@", re.I)
 _EXTRA_SECRET_KEYS = {"webhook_url"}
 
 FILE_HEADER = (
-    "# Integrations added from the Integrations page of the TCS AI-Driven Application Error Log Analyzer.\n"
+    "# Integrations added from the Integrations page of the TCS RootSight.\n"
     "# Same shape as the main config; entries here replace config entries with the same name at start-up.\n"
     "# No secrets in this file: only ${VAR} references. Set the variables before you start the analyzer.\n"
 )

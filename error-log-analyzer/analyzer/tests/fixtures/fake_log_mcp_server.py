@@ -35,7 +35,7 @@ EVENTS: list[dict[str, Any]] = [
      "msg": "Out of memory", "trace": "trace-eee", "region": "eu-west-1"},
 ]
 
-server = MCPServer("TCS AI-Driven Application Error Log Analyzer - fake log server")
+server = MCPServer("TCS RootSight - fake log server")
 
 
 def _select(query: str, start: str, end: str, limit: int) -> list[dict[str, Any]]:

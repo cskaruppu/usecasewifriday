@@ -144,7 +144,7 @@ class KnowledgeGovernanceConfig(BaseModel):
 
 
 class Settings(BaseModel):
-    name: str = "TCS AI-Driven Application Error Log Analyzer"
+    name: str = "TCS RootSight"
     client: str = "Demo client (synthetic)"
     data_dir: str = "data"
     state_dir: str = "state"

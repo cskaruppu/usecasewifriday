@@ -44,7 +44,7 @@ from error_log_analyzer.models import ConnectionStatus
 from error_log_analyzer.pipeline.scoring import SEVERITY_LABELS
 from error_log_analyzer.store import from_epoch
 
-PRODUCT = "TCS AI-Driven Application Error Log Analyzer"
+PRODUCT = "TCS RootSight"
 TARGETS = ("servicenow", "teams")
 HUMAN_ONLY = "FOR HUMAN EXECUTION ONLY — the analyzer has not run and will not run any of these steps"
 DIAGNOSIS_ONLY = "Diagnosis only: the analyzer has not changed, restarted or rolled back anything."

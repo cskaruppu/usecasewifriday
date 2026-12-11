@@ -1,4 +1,4 @@
-# TCS AI-Driven Application Error Log Analyzer
+# TCS RootSight: AI Error Log Analyzer & Resolution Guide
 
 A read-only AI copilot for application and IT operations teams. It turns raw error logs into a classified issue, a probable root cause and a cited resolution guide, each with a confidence score. It reads logs from Splunk, Elasticsearch / OpenSearch (ELK), Grafana Loki, ServiceNow, log files, any JSON HTTP API or any MCP server. It triages, explains and recommends, but never runs a fix.
 

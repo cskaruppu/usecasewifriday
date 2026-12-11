@@ -25,7 +25,7 @@ import httpx
 from error_log_analyzer.connectors._common import collect_secrets, display_url, scrub
 from error_log_analyzer.connectors.base import ConnectorError
 
-PRODUCT_NAME = "TCS AI-Driven Application Error Log Analyzer"
+PRODUCT_NAME = "TCS RootSight"
 USER_AGENT = "tcs-error-log-analyzer/0.1"
 
 # ---------------------------------------------------------------------------

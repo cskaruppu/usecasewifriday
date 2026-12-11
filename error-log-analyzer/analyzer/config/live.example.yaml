@@ -10,7 +10,7 @@
 # Every option of every connector type is documented in config/examples/connectors.example.yaml.
 # All access is read-only, and every query is capped by time window and row count.
 
-name: TCS AI-Driven Application Error Log Analyzer
+name: TCS RootSight
 client: ${ELA_CLIENT:-My team}
 state_dir: state/live
 

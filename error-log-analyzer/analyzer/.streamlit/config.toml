@@ -1,4 +1,4 @@
-# Theme for the TCS AI-Driven Application Error Log Analyzer console.
+# Theme for the TCS RootSight console.
 # Design tokens are mirrored in error_log_analyzer/ui/components.py (T). Fonts are bundled in
 # error_log_analyzer/ui/static/fonts (SIL Open Font License, licence files next to them) and served by
 # Streamlit's static file server, so the UI works fully offline.

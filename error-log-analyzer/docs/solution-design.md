@@ -1,10 +1,10 @@
-# TCS AI-Driven Application Error Log Analyzer – solution design
+# TCS RootSight – solution design
 
 Dec 11, 2026 · @Karuppusamy M
 
 ## Executive summary
 
-The TCS AI-Driven Application Error Log Analyzer is a read-only AI copilot. It turns raw application error logs into a classified issue, a probable root cause and a cited resolution guide, each with a confidence score. Engineers upload a file or stream from Splunk, ELK or Loki; the analyzer triages, explains and recommends, but never runs a fix.
+The TCS RootSight is a read-only AI copilot. It turns raw application error logs into a classified issue, a probable root cause and a cited resolution guide, each with a confidence score. Engineers upload a file or stream from Splunk, ELK or Loki; the analyzer triages, explains and recommends, but never runs a fix.
 
 Five design choices separate it from a chatbot pointed at logs:
 

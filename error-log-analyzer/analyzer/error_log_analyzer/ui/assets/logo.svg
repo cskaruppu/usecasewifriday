@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="236" height="36" viewBox="0 0 236 36">
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="36" viewBox="0 0 300 36">
   <rect x="2" y="3" width="30" height="30" rx="8" fill="#2d47c2"/>
   <rect x="11" y="10.6" width="12" height="2.6" rx="1.3" fill="#ffffff" fill-opacity=".45"/>
   <rect x="11" y="16.7" width="14.5" height="2.6" rx="1.3" fill="#ffffff"/>
   <rect x="11" y="22.8" width="8" height="2.6" rx="1.3" fill="#ffffff" fill-opacity=".45"/>
   <rect x="7" y="15.4" width="2" height="5.2" rx="1" fill="#ffffff"/>
-  <text x="42" y="14" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#736f66" letter-spacing=".2">TCS AI-Driven Application</text>
-  <text x="42" y="31" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="16.5" font-weight="650" fill="#1b1a17">Error Log Analyzer</text>
+  <text x="42" y="14" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#736f66" letter-spacing=".2">AI Error Log Analyzer &amp; Resolution Guide</text>
+  <text x="42" y="31" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="16.5" font-weight="650" fill="#1b1a17">TCS RootSight</text>
 </svg>

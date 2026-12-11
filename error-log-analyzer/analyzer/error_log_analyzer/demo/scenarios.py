@@ -1,6 +1,6 @@
 """Fictional applications, log rendering, baseline traffic and fault scenarios for the demo generator.
 
-Used by the TCS AI-Driven Application Error Log Analyzer demo. Everything here is
+Used by the TCS RootSight demo. Everything here is
 synthetic: the applications, hosts, people and companies are invented; e-mail
 addresses use example.com / example.org, IP addresses come from the RFC 5737
 documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24) and card

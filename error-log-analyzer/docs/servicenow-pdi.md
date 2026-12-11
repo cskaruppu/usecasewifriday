@@ -1,6 +1,6 @@
 # Connecting your ServiceNow developer instance (dev316857)
 
-This guide connects the TCS AI-Driven Application Error Log Analyzer, running on your Windows laptop, to your ServiceNow Personal Developer Instance (PDI) at `https://dev316857.service-now.com`.
+This guide connects the TCS RootSight, running on your Windows laptop, to your ServiceNow Personal Developer Instance (PDI) at `https://dev316857.service-now.com`.
 
 ServiceNow can play three parts. Use any of them:
 

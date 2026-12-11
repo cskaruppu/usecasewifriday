@@ -1,7 +1,7 @@
 # Sample-data demo: analyze a fixed 90-minute batch of synthetic logs (no generator, no network).
 # "Now" is pinned to the newest event so the batch always looks recent.
 # Start with:  python -m error_log_analyzer sample
-name: TCS AI-Driven Application Error Log Analyzer
+name: TCS RootSight
 client: Demo client (synthetic data)
 state_dir: state/sample
 

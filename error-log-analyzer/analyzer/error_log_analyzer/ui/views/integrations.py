@@ -259,28 +259,34 @@ with tab_ai:
                 return out
             c1, c2 = st.columns(2)
             models = p.get("models") or []
-            cur = cfg.get("model") or p.get("default_model") or ""
+            same = cfg.get("provider") == prov  # a different provider starts from its own defaults
+            cur = (cfg.get("model") if same else None) or p.get("default_model") or ""
+            base = (cfg.get("api_base") if same else None) or p.get("default_api_base") or ""
+            wk = f"{prefix}_{prov}"  # per-provider widget keys, so switching provider does not keep old values
             with c1:
                 if models:
                     choice = st.selectbox("Model", models + ["Other…"], index=models.index(cur) if cur in models else
-                                          len(models), key=f"{prefix}_model")
-                    out["model"] = st.text_input("Model name", value=cur, key=f"{prefix}_model_other") \
+                                          len(models), key=f"{wk}_model")
+                    out["model"] = st.text_input("Model name", value=cur, key=f"{wk}_model_other") \
                         if choice == "Other…" else choice
                 else:
-                    out["model"] = st.text_input("Model", value=cur, key=f"{prefix}_model_txt")
-                out["api_base"] = st.text_input("Base URL", value=cfg.get("api_base") or p.get("default_api_base") or "",
-                                                key=f"{prefix}_base")
+                    out["model"] = st.text_input("Model", value=cur, key=f"{wk}_model_txt")
+                out["api_base"] = st.text_input(
+                    "Base URL", value=base, key=f"{wk}_base",
+                    placeholder="Leave empty for the Claude API (api.anthropic.com)" if prov == "anthropic" else "",
+                    help="Claude (Anthropic API): leave empty. The GenAI Lab gateway goes under "
+                         "'OpenAI-compatible gateway' instead." if prov == "anthropic" else None)
                 out["name"] = st.text_input("Label", value=cfg.get("name") or "", key=f"{prefix}_name",
                                             placeholder="e.g. TCS GenAI Lab")
             with c2:
-                has = bool(cfg.get("api_key_set"))
-                key = st.text_input("API key", type="password", key=f"{prefix}_key",
+                has = bool(cfg.get("api_key_set")) and same
+                key = st.text_input("API key", type="password", key=f"{wk}_key",
                                     placeholder=("stored · leave empty to keep it" if has else
                                                  f'never shown again · or set {p.get("key_env")}' if p.get("needs_key")
                                                  else "not needed"),
                                     disabled=not p.get("needs_key") and not has)
                 if key:
-                    out["api_key"] = key
+                    out["api_key"] = key.strip()  # a pasted key often ends with a space
                 out["effort"] = st.selectbox("Effort", EFFORT, index=EFFORT.index(cfg.get("effort")) if cfg.get("effort")
                                              in EFFORT else 2, key=f"{prefix}_effort",
                                              help="How much reasoning the model may spend per guide")

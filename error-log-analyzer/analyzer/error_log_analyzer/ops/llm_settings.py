@@ -117,6 +117,10 @@ def _merge(base: LLMConfig, raw_key: Any, config: dict[str, Any], what: str = "A
         raise IntegrationError(400, f"Unknown {what} setting(s): {', '.join(unknown)}")
     merged = base.model_dump()
     merged["api_key"] = str(raw_key).strip() if is_reference(raw_key) else (base.api_key or None)
+    new_provider = config.get("provider") and config.get("provider") != base.provider
+    if new_provider:  # never send one provider's stored key to another provider
+        env = _provider(str(config["provider"])).get("key_env")
+        merged["api_key"] = f"${{{env}}}" if env else None
     for key, value in config.items():
         if isinstance(value, str):
             value = value.strip()

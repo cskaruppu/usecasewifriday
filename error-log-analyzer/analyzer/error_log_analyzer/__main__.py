@@ -51,6 +51,26 @@ def _wait_http(url: str, seconds: float = 60) -> bool:
     return False
 
 
+def clear_state(settings) -> list[str]:
+    """Start clean: remove stored events, templates, guides and feedback, but keep what a person set up:
+    the integrations saved from the UI (sources, hand-off, the model chain) and approved KB updates."""
+    import shutil
+
+    state = settings.state_path.resolve()
+    keep = {settings.path(settings.integrations_file).resolve(),
+            settings.path(settings.knowledge_governance.approved_dir).resolve()}
+    removed = []
+    for child in state.iterdir():
+        if child.resolve() in keep:
+            continue
+        if child.is_dir():
+            shutil.rmtree(child, ignore_errors=True)
+        else:
+            child.unlink(missing_ok=True)
+        removed.append(child.name)
+    return removed
+
+
 def _run_stack(config: str, *, generator_args: list[str] | None, open_browser: bool, api_port: int, ui_port: int,
                reset: bool, demo_signins: bool = True) -> int:
     from error_log_analyzer.config import load_settings
@@ -58,10 +78,7 @@ def _run_stack(config: str, *, generator_args: list[str] | None, open_browser: b
     env = _env(config)
     settings = load_settings(env["ELA_CONFIG"])
     if reset:
-        import shutil
-
-        shutil.rmtree(settings.state_path, ignore_errors=True)
-        settings.state_path.mkdir(parents=True, exist_ok=True)
+        clear_state(settings)
     env["ELA_API"] = f"http://127.0.0.1:{api_port}"
     py = sys.executable
     procs: list[tuple[str, subprocess.Popen]] = []
@@ -196,6 +213,40 @@ def cmd_check(config: str | None) -> int:
     return 0 if ok else 1
 
 
+def cmd_configure_llm(args: argparse.Namespace) -> int:
+    from error_log_analyzer.config import load_settings
+    from error_log_analyzer.ops.llm_setup import configure_chain, key_status
+
+    settings = load_settings(args.config or CONFIGS["sample"])
+    order = [t.strip() for t in args.order.split(",") if t.strip()]
+    ca = (args.ca or "").strip()
+    gateway: dict = {"api_base": args.genailab_base, "model": args.genailab_model}
+    if ca.lower() == "off":
+        gateway.update({"ca_bundle": None, "verify_tls": False})
+    elif ca:
+        gateway["ca_bundle"] = ca
+    try:
+        path, tiers = configure_chain(settings, order, {
+            "genailab": gateway, "claude": {"model": args.claude_model},
+            "ollama": {"model": args.ollama_model, "privilege": args.ollama_privilege}})
+    except ValueError as exc:
+        print(f"configure-llm: {exc}", file=sys.stderr)
+        return 2
+    print(f"Saved the model chain to {path} (keys are referenced as ${{VAR}}, never stored):")
+    for i, t in enumerate(tiers):
+        role = "first " if i == 0 else f"then  "
+        tls = ""
+        if t["provider"] == "openai_compatible":
+            tls = ", TLS: " + ("Windows certificate store" if t.get("ca_bundle") == "system" else
+                               t["ca_bundle"] if t.get("ca_bundle") else "NOT verified")
+        print(f"  {role}{t['name']:<13} {t['provider']:<18} {t['model']}  (privilege {t.get('privilege', 'full')}{tls})")
+    for var, present in key_status(order).items():
+        print(f"  [{'ok' if present else 'missing'}] {var}" + ("" if present else
+              "  -> run deploy\\local\\setup-keys.ps1 (or the VS Code task 'Enter API keys')"))
+    print("Next: python -m error_log_analyzer check   (tests each model on its own)")
+    return 0
+
+
 def cmd_set_password(username: str, users_file: Path, role: str | None) -> int:
     import yaml
 
@@ -259,6 +310,18 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("mcp", help="run the MCP server (stdio) for AI assistants")
     p = sub.add_parser("check", help="test sources, knowledge providers and the LLM")
     p.add_argument("--config")
+    p = sub.add_parser("configure-llm", help="save the model chain (gateway, Claude, local Ollama) for every mode")
+    p.add_argument("--config", help="config whose integrations file to write (default: the sample config)")
+    p.add_argument("--order", default="genailab,claude,ollama",
+                   help="tiers in the order they are tried, from: genailab, claude, ollama")
+    p.add_argument("--genailab-base", help="gateway address (default https://genailab.tcs.in; the API path is "
+                                           "found automatically)")
+    p.add_argument("--genailab-model", help='model name on the gateway (default "azure_ai/Claude Opus 4.6")')
+    p.add_argument("--ca", help='gateway certificate trust: "system" (Windows store, default), a PEM file, '
+                                'or "off" (no checks; lab gateways only)')
+    p.add_argument("--claude-model", help="Claude model id")
+    p.add_argument("--ollama-model", help="Ollama model, e.g. llama3.1:8b or llama3.2:3b")
+    p.add_argument("--ollama-privilege", choices=["minimal", "full"], help="default minimal")
     p = sub.add_parser("set-password", help="add a user or change a password in config/users.yaml")
     p.add_argument("username")
     p.add_argument("--role")
@@ -311,6 +374,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "check":
         return cmd_check(args.config)
+    if args.cmd == "configure-llm":
+        return cmd_configure_llm(args)
     if args.cmd == "set-password":
         return cmd_set_password(args.username, Path(args.users_file), args.role)
     if args.cmd == "generate":

@@ -114,7 +114,21 @@ java.util.concurrent.RejectedExecutionException: Task <*> rejected from <*>,Reso
 Container <*> was OOMKilled (exit code 137),Resource,
 Too many open files,Resource,
 OSError: [Errno 28] No space left on device,Resource,
-FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory,Resource,
+FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory,Resource,auth-gateway
+Servlet.service() for servlet [dispatcherServlet] in context with path [] threw exception [Handler dispatch failed: java.lang.OutOfMemoryError: Java heap space] with root cause,Resource,payments-api
+GC(<NUM>) Pause Full (G1 Compaction Pause) <*> <NUM>ms,Resource,payments-api
+"GC overhead limit exceeded: <NUM>% of the last <NUM>s spent in GC (limit <NUM>%), heap after GC <NUM>% of max",Resource,payments-api
+"JVM heap after GC: used=<NUM>MB of max=<NUM>MB (<NUM>%), old_gen=<NUM>MB, gc_time_last_60s=<NUM>ms, full_gcs=<NUM>",Resource,payments-api
+"Liveness probe failed: Get ""http://<IP>:<NUM>/actuator/health/liveness"": context deadline exceeded (Client.Timeout exceeded while awaiting headers)",Resource,payments-api
+"Container payments-api in pod <*> was OOMKilled (exit code <NUM>), restartCount=<NUM>",Resource,payments-api
+"Container order-service in pod <*> was OOMKilled (exit code <NUM>), restartCount=<NUM>",Resource,order-service
+"Container auth-gateway in pod <*> was OOMKilled (exit code <NUM>), restartCount=<NUM>",Resource,auth-gateway
+"Container auth-gateway in pod <*> terminated with exit code <NUM> (Error), restartCount=<NUM>",Resource,auth-gateway
+Back-off restarting failed container auth-gateway in pod <*>,Resource,auth-gateway
+heap usage above <NUM>% of limit,Resource,auth-gateway
+Payment call failed: [Errno <NUM>] Connection refused (host=payments-api),Dependency / third-party API,order-service
+Payment status lookup failed: [Errno <NUM>] Connection refused (host=payments-api),Dependency / third-party API,order-service
+Refund lookup failed: [Errno <NUM>] Connection refused (host=payments-api),Dependency / third-party API,order-service
 Event loop lag of <NUM>ms exceeds <NUM>ms,Resource,
 CPU throttling at <NUM>% for container <*>,Resource,
 Disk usage on <*> at <NUM>% exceeds threshold <NUM>%,Resource,

@@ -83,8 +83,15 @@ def login_page() -> None:
                     'e.g. <code>engineer-demo</code>.</div>')
 
 
+# Every page path the signed-in app serves, plus "guide": the link that ServiceNow tickets and Teams cards carry
+# ("Open in the analyzer" -> /guide?cluster=...). Before sign-in each path shows the sign-in form, so a deep link
+# keeps its page and query string and opens straight after signing in instead of "Page not found".
+PATHS = ["overview", "triage", "workspace", "queues", "release", "ask", "upload", "insights", "reports", "knowledge",
+         "connections", "integrations", "governance", "guide"]
+
 if "token" not in st.session_state:
-    st.navigation([st.Page(login_page, title="Sign in", icon=":material/login:")], position="hidden").run()
+    st.navigation([st.Page(login_page, title="Sign in", icon=":material/login:", default=True)]
+                  + [st.Page(login_page, title="Sign in", url_path=p) for p in PATHS], position="hidden").run()
     st.stop()
 
 user = st.session_state["user"]
@@ -128,6 +135,7 @@ SPEC = {
     "knowledge": ("knowledge.py", "Knowledge hub", "menu_book", "view"),
     "connections": ("sources.py", "Connections", "hub", "view"),
     "governance": ("governance.py", "Governance", "admin_panel_settings", "admin"),
+    "integrations": ("integrations.py", "Integrations", "cable", "admin"),
 }
 allowed = [k for k, v in SPEC.items() if client.can(v[3])]
 landing = LANDING.get(PERSONAS[persona].get("landing"), "triage")
@@ -142,10 +150,17 @@ if landing in operate:
     operate.remove(landing)
     operate.insert(0, landing)
 ORDER = {"Operate": operate, "Analyze": ["upload", "insights", "reports"],
-         "Govern": ["knowledge", "connections", "governance"]}
+         "Govern": ["knowledge", "connections", "integrations", "governance"]}
 GROUPS = {g: [PAGES[k] for k in keys if k in PAGES] for g, keys in ORDER.items()}
 GROUPS = {g: ps for g, ps in GROUPS.items() if ps}
-pg = st.navigation([p for ps in GROUPS.values() for p in ps], position="hidden")
+
+
+def _guide_alias() -> None:  # /guide?cluster=... (hand-off links, older bookmarks) -> the incident workspace
+    st.switch_page(PAGES["workspace"], query_params=st.query_params.to_dict())
+
+
+pg = st.navigation([p for ps in GROUPS.values() for p in ps]
+                   + [st.Page(_guide_alias, title="Incident workspace", url_path="guide")], position="hidden")
 st.session_state["_group"] = next((g for g, ps in GROUPS.items() if any(p.title == pg.title for p in ps)), "")
 st.session_state["_landing"] = landing
 if st.session_state.pop("_persona_switched", False):

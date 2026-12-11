@@ -491,6 +491,22 @@
     ]
   },
   {
+    "id": "INC-10248",
+    "title": "payments-api OOMKilled every few minutes after FX-rate cache release",
+    "description": "Release 2.2.4 cached every FX quote in a map with no size limit or TTL. Heap after GC climbed to 98% within 8 minutes of each start, G1 Full GCs took 2-4 s, checkouts failed with Handler dispatch failed: java.lang.OutOfMemoryError: Java heap space and the pods were OOMKilled (exit code 137) and restarted 9 times.",
+    "resolution": "Rolled back to 2.2.3 under CHG0031581 (RB-007); 2.2.5 bounded the cache to 10,000 quotes with a 15-minute TTL.",
+    "category": "Resource",
+    "service": "payments-api",
+    "error_signature": "Handler dispatch failed: java.lang.OutOfMemoryError: Java heap space",
+    "opened_at": "2026-08-26T19:40:00Z",
+    "resolved_at": "2026-08-26T21:25:00Z",
+    "kb_refs": [
+      "KB-0206",
+      "KB-0263",
+      "RB-007"
+    ]
+  },
+  {
     "id": "INC-10251",
     "title": "Expired-token 401 flood after access-token TTL change",
     "description": "The identity provider's access-token TTL was set to 1 minute instead of 15 by mistake.",
@@ -599,6 +615,21 @@
     "kb_refs": [
       "KB-0150",
       "RB-015"
+    ]
+  },
+  {
+    "id": "INC-10316",
+    "title": "auth-gateway crash loop: JavaScript heap out of memory (JWKS client cache)",
+    "description": "A JWKS client was created per tenant and never released, so the heap reached --max-old-space-size about 5 minutes after each start; the gateway aborted with exit code 134, some restarts were OOMKilled, and the ingress returned 502 during each restart.",
+    "resolution": "Added a replica and capped the client cache at 500 entries with a 1-hour TTL under CHG0031901; hotfix 3.1.9 shares one JWKS client per issuer.",
+    "category": "Resource",
+    "service": "auth-gateway",
+    "error_signature": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory",
+    "opened_at": "2026-10-19T08:05:00Z",
+    "resolved_at": "2026-10-19T09:20:00Z",
+    "kb_refs": [
+      "KB-0264",
+      "KB-0263"
     ]
   },
   {

@@ -1,0 +1,40 @@
+{
+  // Terminal > Run Task... (or Ctrl+Shift+P > "Tasks: Run Task"). Start with "Full setup".
+  "version": "2.0.0",
+  "windows": { "options": { "shell": { "executable": "powershell.exe", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"] } } },
+  "tasks": [
+    {
+      "label": "Full setup (packages, keys, Ollama, model chain, check)",
+      "type": "shell",
+      "command": ".\\deploy\\local\\setup.ps1",
+      "problemMatcher": [],
+      "presentation": { "focus": true, "panel": "dedicated" }
+    },
+    { "label": "Install Python packages", "type": "shell", "command": ".\\deploy\\local\\setup.ps1 -SkipKeys -SkipOllama", "problemMatcher": [] },
+    {
+      "label": "Install Ollama + load model",
+      "type": "shell",
+      "command": ".\\deploy\\local\\setup-ollama.ps1 -Model ${input:ollamaModel}",
+      "problemMatcher": []
+    },
+    { "label": "Enter API keys", "type": "shell", "command": ".\\deploy\\local\\setup-keys.ps1", "problemMatcher": [], "presentation": { "focus": true } },
+    {
+      "label": "Configure model chain",
+      "type": "shell",
+      "command": ".\\.venv\\Scripts\\python.exe -m error_log_analyzer configure-llm --ollama-model ${input:ollamaModel}",
+      "problemMatcher": []
+    },
+    { "label": "Check connections", "type": "shell", "command": ".\\.venv\\Scripts\\python.exe -m error_log_analyzer check", "problemMatcher": [] },
+    { "label": "Start demo (sample data)", "type": "shell", "command": ".\\deploy\\local\\start-demo.ps1 -Mode sample -SkipInstall", "isBackground": true, "problemMatcher": [] },
+    { "label": "Start demo (live log generator)", "type": "shell", "command": ".\\deploy\\local\\start-demo.ps1 -Mode live -SkipInstall", "isBackground": true, "problemMatcher": [] }
+  ],
+  "inputs": [
+    {
+      "id": "ollamaModel",
+      "type": "pickString",
+      "description": "Local model (llama3.2:3b for laptops with 8 GB RAM)",
+      "options": ["llama3.1:8b", "llama3.2:3b", "qwen2.5:7b"],
+      "default": "llama3.1:8b"
+    }
+  ]
+}

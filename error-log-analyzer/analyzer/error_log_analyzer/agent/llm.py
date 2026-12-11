@@ -10,6 +10,7 @@ configured the platform runs in evidence mode and never calls this module.
 
 from __future__ import annotations
 
+import difflib
 import json
 import logging
 import os
@@ -21,7 +22,7 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.request import Request, urlopen
 
-from error_log_analyzer.config import LLMConfig
+from error_log_analyzer.config import LLMConfig, env_value
 from error_log_analyzer.store import Store
 
 
@@ -112,6 +113,9 @@ class _Tier:
         self._anthropic = None
         self._openai = None
         self._send_temperature = True
+        self._base: str | None = None        # the gateway's API path, once discovered
+        self._discovered = False
+        self._models: list[str] | None = None
         self.last_error: str | None = None
         self.last_ok: float | None = None
         self.calls = 0
@@ -218,18 +222,26 @@ class _Tier:
                 raise LLMError("The gateway needs the OpenAI SDK: pip install openai") from exc
             if not self.cfg.api_base:
                 raise LLMError(f"{self.name}: api_base is required for an OpenAI-compatible gateway")
-            if self.cfg.ca_bundle:
-                verify: Any = self.cfg.ca_bundle
-            else:
-                verify = bool(self.cfg.verify_tls)
-                if not verify:
-                    log.warning("TLS certificate checks are OFF for %s (%s); set ca_bundle instead when you can",
-                                self.name, self.cfg.api_base)
-            http = httpx.Client(verify=verify, timeout=float(self.cfg.timeout_seconds))
-            self._openai = openai.OpenAI(base_url=self.cfg.api_base.rstrip("/"),
-                                         api_key=self.cfg.api_key or os.environ.get("ELA_GENAILAB_API_KEY") or "-",
-                                         http_client=http, max_retries=1, timeout=float(self.cfg.timeout_seconds))
+            http = httpx.Client(verify=tls_verify(self.cfg), timeout=float(self.cfg.timeout_seconds))
+            self._openai = openai.OpenAI(base_url=(self._base or self.cfg.api_base).rstrip("/"),
+                                         api_key=gateway_key(self.cfg), http_client=http, max_retries=1,
+                                         timeout=float(self.cfg.timeout_seconds))
         return self._openai
+
+    def _rediscover(self, exc: Exception) -> bool:
+        """After a 404: find the gateway's real API path once (LiteLLM proxies often live under /litellm).
+        True when a different path was found and the call should be retried."""
+        if self._discovered:
+            return False
+        self._discovered = True
+        found = discover_gateway(self.cfg)
+        self._models = found.get("models")
+        base = found.get("api_base")
+        if base and base.rstrip("/") != (self._base or self.cfg.api_base or "").rstrip("/"):
+            log.info("Gateway %s: API found at %s (configured %s)", self.name, base, self.cfg.api_base)
+            self._base, self._openai = base, None
+            return True
+        return False
 
     def _complete_openai(self, messages: list[dict[str, Any]], *, purpose: str, cluster_id: str | None,
                          temperature: float | None, max_tokens: int | None,
@@ -248,6 +260,10 @@ class _Tier:
             client = self._gateway()
             try:
                 resp = client.chat.completions.create(**kwargs)
+            except openai.NotFoundError as exc:
+                if not self._rediscover(exc):
+                    raise
+                resp = self._gateway().chat.completions.create(**kwargs)
             except openai.BadRequestError as exc:
                 # models that think before answering reject sampling parameters: retry once without
                 if "temperature" in kwargs and re.search(r"temperature|top_p|sampling", str(exc), re.I):
@@ -266,10 +282,22 @@ class _Tier:
             raise
         except Exception as exc:  # noqa: BLE001 - map SDK errors to one message the UI can show
             ok = False
-            self.last_error = _gateway_error(self.name, exc)
+            self.last_error = _gateway_error(self.name, exc) + self._model_hint(exc)
             raise LLMError(self.last_error) from exc
         finally:
             self._record(purpose, usage_p, usage_c, cluster_id, ok)
+
+    def _model_hint(self, exc: Exception) -> str:
+        """When the gateway does not know the model name, list the names it does know."""
+        if not re.search(r"model", str(exc), re.I) or not getattr(exc, "status_code", None) in (400, 404):
+            return ""
+        if self._models is None:
+            self._models = discover_gateway(self.cfg).get("models")
+        if not self._models or self.cfg.model in self._models:
+            return ""
+        close = difflib.get_close_matches(self.cfg.model, self._models, n=3, cutoff=0.3)
+        return (f". The gateway has no model named {self.cfg.model!r}; "
+                + (f"closest: {', '.join(close)}" if close else f"it offers: {', '.join(self._models[:8])}"))
 
     def _record(self, purpose: str, usage_p: int, usage_c: int, cluster_id: str | None, ok: bool) -> None:
         if self.store is not None and purpose != "ping":
@@ -289,7 +317,7 @@ class _Tier:
                 import anthropic
             except ImportError as exc:
                 raise LLMError("Claude needs the Anthropic SDK: pip install anthropic") from exc
-            key = self.cfg.api_key or os.environ.get("ANTHROPIC_API_KEY") or None
+            key = self.cfg.api_key or env_value("ANTHROPIC_API_KEY") or None
             kwargs: dict[str, Any] = {"timeout": float(self.cfg.timeout_seconds), "max_retries": 2}
             if key:
                 kwargs["api_key"] = key
@@ -514,6 +542,78 @@ class LLMClient:
         return out
 
 
+GATEWAY_PATHS = ("", "/v1", "/litellm", "/litellm/v1")
+
+
+def gateway_key(cfg: LLMConfig) -> str:
+    return cfg.api_key or env_value("ELA_GENAILAB_API_KEY") or "-"
+
+
+def tls_verify(cfg: LLMConfig) -> Any:
+    """What httpx should trust: the OS certificate store (``ca_bundle: system``), a CA file, or nothing
+    (``verify_tls: false``, for a lab gateway only)."""
+    if cfg.ca_bundle and cfg.ca_bundle.strip().lower() in ("system", "os", "windows"):
+        try:
+            import ssl
+
+            import truststore
+        except ImportError as exc:
+            raise LLMError("ca_bundle: system needs the truststore package: pip install truststore") from exc
+        return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    if cfg.ca_bundle:
+        return cfg.ca_bundle
+    if not cfg.verify_tls:
+        log.warning("TLS certificate checks are OFF for %s (%s); prefer ca_bundle: system", cfg.tier_name,
+                    cfg.api_base)
+    return bool(cfg.verify_tls)
+
+
+def gateway_candidates(api_base: str) -> list[str]:
+    """The configured base first, then the usual places an OpenAI-compatible API sits on a gateway."""
+    base = (api_base or "").rstrip("/")
+    root = base
+    for suffix in sorted(GATEWAY_PATHS, key=len, reverse=True):
+        if suffix and root.endswith(suffix):
+            root = root[: -len(suffix)]
+            break
+    out = [base] + [root + p for p in GATEWAY_PATHS]
+    return list(dict.fromkeys(u for u in out if u))
+
+
+def discover_gateway(cfg: LLMConfig, timeout: float = 10.0) -> dict[str, Any]:
+    """Find where the gateway serves the OpenAI API (GET <base>/models) and which model names it offers."""
+    import httpx
+
+    tried: list[dict[str, Any]] = []
+    try:
+        verify = tls_verify(cfg)
+    except LLMError as exc:
+        return {"api_base": None, "models": None, "tried": [], "error": str(exc)}
+    headers = {"Authorization": f"Bearer {gateway_key(cfg)}", "Accept": "application/json"}
+    with httpx.Client(verify=verify, timeout=timeout, follow_redirects=False) as http:
+        for base in gateway_candidates(cfg.api_base or ""):
+            try:
+                r = http.get(base + "/models", headers=headers)
+            except httpx.HTTPError as exc:
+                cause = str(exc)
+                tried.append({"url": base + "/models", "error": "certificate not trusted" if "CERTIFICATE_VERIFY" in
+                              cause else type(exc).__name__})
+                continue
+            tried.append({"url": base + "/models", "status": r.status_code})
+            if r.status_code == 200:
+                try:
+                    data = r.json()
+                except ValueError:
+                    continue  # an HTML page (the gateway's home page), not the API
+                if isinstance(data, dict) and isinstance(data.get("data"), list):
+                    models = sorted(str(m.get("id")) for m in data["data"] if isinstance(m, dict) and m.get("id"))
+                    return {"api_base": base, "models": models, "tried": tried}
+            if r.status_code in (401, 403):  # the API is here; the key is the problem
+                return {"api_base": base, "models": None, "tried": tried,
+                        "error": f"the gateway answered {r.status_code}: check the API key"}
+    return {"api_base": None, "models": None, "tried": tried}
+
+
 def _ping_one(cfg: LLMConfig) -> dict[str, Any]:
     if not cfg.enabled:
         return {"ok": True, "detail": "Evidence mode: no model is called.", "latency_ms": None, "model": "none"}
@@ -565,8 +665,8 @@ def _gateway_error(name: str, exc: Exception) -> str:
     if isinstance(exc, openai.APIConnectionError):
         cause = exc.__cause__ or exc.__context__
         if cause is not None and "CERTIFICATE_VERIFY_FAILED" in str(cause):
-            return (f"{name}: the gateway's TLS certificate is not trusted here; set ca_bundle to your "
-                    f"corporate root CA (or verify_tls: false for a lab gateway)")
+            return (f"{name}: Python does not trust the gateway's TLS certificate; set ca_bundle: system to use "
+                    f"the Windows certificate store (the one your browser trusts), or a CA file path")
         return f"{name}: cannot reach the gateway (network, VPN or proxy)"
     if isinstance(exc, openai.APIStatusError):
         return f"{name}: gateway error {exc.status_code}: {str(exc.message)[:300]}"

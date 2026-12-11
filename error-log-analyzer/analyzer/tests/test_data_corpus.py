@@ -104,7 +104,7 @@ def test_kb_uses_the_product_name():
 def test_scenario_categories_match_the_model():
     assert list(CATEGORIES) == list(models.CATEGORIES)
     assert {sc.category for sc in SCENARIOS.values()} <= set(CATEGORIES)
-    assert len(SCENARIOS) == 13
+    assert len(SCENARIOS) == 15
 
 
 def test_scenario_references_exist(kb, incidents):

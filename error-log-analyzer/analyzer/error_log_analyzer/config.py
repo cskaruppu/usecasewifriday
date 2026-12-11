@@ -21,11 +21,29 @@ DEFAULT_CONFIG = PROJECT_ROOT / "config" / "demo-files.yaml"
 _ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 
 
+def env_value(name: str) -> str | None:
+    """An environment variable. On Windows a variable saved with setx (or the setup task) after this terminal
+    or VS Code was opened is not in the process yet: read the user's saved environment then, so a key set a
+    minute ago works without restarting anything."""
+    value = os.environ.get(name)
+    if value is not None or os.name != "nt":
+        return value
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+            saved, _ = winreg.QueryValueEx(key, name)
+        return str(saved)
+    except (ImportError, OSError):
+        return None
+
+
 def expand_env(value: Any) -> Any:
     """Recursively replace ${VAR} and ${VAR:-default} in strings."""
     if isinstance(value, str):
         def repl(m: re.Match[str]) -> str:
-            return os.environ.get(m.group(1), m.group(2) if m.group(2) is not None else "")
+            found = env_value(m.group(1))
+            return found if found is not None else (m.group(2) if m.group(2) is not None else "")
         return _ENV_RE.sub(repl, value)
     if isinstance(value, list):
         return [expand_env(v) for v in value]
@@ -53,7 +71,8 @@ class LLMConfig(BaseModel):
     # one tier of the model chain (``llm`` first, then each of ``llm_fallbacks``)
     name: str = ""                 # label shown in the UI and the audit trail
     verify_tls: bool = True        # false only for a lab gateway you trust; prefer ca_bundle
-    ca_bundle: str | None = None   # PEM file with the corporate root CA (for a TLS-inspecting proxy)
+    # "system": trust what Windows / macOS trust (the browser's store); or a PEM file with a corporate root CA
+    ca_bundle: str | None = None
     # full: any task. minimal: no tool use (so no live platform queries from the Ask assistant), and its
     # guides are capped at "verify first" so a person reviews them before acting
     privilege: str = "full"

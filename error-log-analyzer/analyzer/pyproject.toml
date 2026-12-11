@@ -21,6 +21,7 @@ dependencies = [
   "litellm>=1.50",
   "anthropic>=2.20",  # Claude (provider: anthropic)
   "openai>=1.40",     # OpenAI-compatible gateway (provider: openai_compatible)
+  "truststore>=0.9",  # ca_bundle: system
   "mcp>=2,<3",
   "streamlit>=1.68",
   "altair>=5.4",

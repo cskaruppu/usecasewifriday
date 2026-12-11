@@ -12,6 +12,7 @@ langgraph>=0.2
 litellm>=1.50
 anthropic>=2.20
 openai>=1.40
+truststore>=0.9   # ca_bundle: system (use the Windows certificate store)
 mcp>=2,<3
 streamlit>=1.68
 altair>=5.4

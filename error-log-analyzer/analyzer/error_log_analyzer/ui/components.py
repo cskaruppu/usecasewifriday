@@ -834,6 +834,9 @@ table.dt td.go .ms {color: var(--line-strong); font-size: 20px; transition: tran
 .qcard .who {font-size: 12px; color: var(--ink-2); margin-top: 6px;}
 .qcard .why {font-size: 11.5px; color: var(--ink-3); margin-top: 3px; line-height: 1.45;}
 .qcard .chips {margin-top: 8px;}
+.hop .tnote {display: flex; gap: 4px; align-items: flex-start; margin-top: 6px; font-size: 11px; line-height: 1.4;
+  color: #7a5a00; background: #fdf5dc; border: 1px solid #efd995; border-radius: 4px; padding: 3px 6px; white-space: normal;}
+.hop .tnote .ms {font-size: 13px;}
 /* unified timeline */
 .utl {position: relative;}
 .ute {display: grid; grid-template-columns: 84px 18px minmax(0, 1fr) auto; gap: 10px; padding: 8px 0; align-items: start;
@@ -1292,12 +1295,17 @@ def blast_radius(corr: dict[str, Any] | None, colors: dict[str, str], targets: s
             prob = link != "trace"
             dt = ""
             t = _secs(h.get("first_error"))
-            if t is not None and t0 is not None:
+            delta = h.get("offset_s")
+            if delta is None and t is not None and t0 is not None:
                 delta = t - t0
-                dt = "+0 s" if delta == 0 else f"{'+' if delta > 0 else '−'}{_dur(abs(delta))}"
+            if delta is not None:
+                delta = float(delta)
+                dt = "+0 s" if round(delta) == 0 else f"{'+' if delta > 0 else '−'}{_dur(abs(round(delta)))}"
             label = "trace" if not prob else "probable"
             tip = ("Proven: the same request (trace id) failed in both services" if not prob else
                    "Probable, not proven: errors started close in time along a known dependency")
+            if h.get("timing_note"):
+                tip += ". " + str(h["timing_note"])
             parts.append(f'<div class="link{" prob" if prob else ""}" title="{esc(tip)}"><div class="lt0">{esc(dt)}</div>'
                          f'<div class="ln2"></div><div class="ah"></div><div class="lt">{esc(label)}</div></div>')
         rel = h.get("relation") or ("origin" if is_origin else "")
@@ -1309,12 +1317,14 @@ def blast_radius(corr: dict[str, Any] | None, colors: dict[str, str], targets: s
         color = colors.get(svc, T["ink_3"])
         ev = cites((h.get("evidence") or [])[:2], targets) if h.get("evidence") else ""
         top = h.get("top_cluster")
+        tnote = (f'<div class="tnote">{icon("history")}{esc(h["timing_note"])}</div>' if h.get("timing_note") else "")
         parts.append(
             f'<div class="hop{" origin" if is_origin else ""}"><div class="rel">{esc(rel_txt)}</div>'
             f'<div class="node"><span class="dot" style="border-color:{color}"></span><span class="name">{esc(svc)}</span></div>'
             f'<div class="info"><span class="t">{esc(h.get("first_error") or "–")}</span> <span class="d">first error</span>'
             f'<br>{platform_badge(h.get("source_type"))} {num(h.get("errors"))} errors'
-            f'{f"<br><span class=d>top</span> <span class=mono>{esc(top)}</span>" if top else ""}</div>'
+            f'{f"<br><span class=d>top</span> <span class=mono>{esc(top)}</span>" if top else ""}'
+            f'{tnote}</div>'
             f'{f"<div class=ev>{ev}</div>" if ev else ""}</div>')
     note = corr.get("note")
     if not note:

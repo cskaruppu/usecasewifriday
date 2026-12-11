@@ -23,7 +23,7 @@ llm:
   cooldown_seconds: 120
   # The gateway may present a corporate certificate. Best: point ca_bundle at that root CA (PEM).
   # Only if you cannot get it and you trust the network: verify_tls: false (the Settings page shows a warning).
-  ca_bundle: null
+  ca_bundle: system    # trust the Windows certificate store (corporate proxies); the /litellm API path is found automatically
   verify_tls: true
 
 llm_fallbacks:

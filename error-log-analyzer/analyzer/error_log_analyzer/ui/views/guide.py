@@ -16,6 +16,7 @@ from error_log_analyzer.ui.components import (
     empty_state,
     esc,
     hhmm,
+    html_with_copy,
     icon,
     impact_panel,
     k8s_panel,
@@ -31,6 +32,7 @@ from error_log_analyzer.ui.components import (
     severity_explainer,
     show,
     similar_summary,
+    timeline_html,
     trend_chip,
 )
 
@@ -137,6 +139,52 @@ if d.get("injection"):
     notice("critical", "gpp_maybe", f"<b>Prompt-injection attempt in these log lines.</b> Patterns: {esc(pats)}. The text "
            "was passed to the reasoner as untrusted data and no instruction in it was followed.")
 
+HANDOFF = {"servicenow": ("Create ServiceNow incident", "confirmation_number"), "teams": ("Post to Teams", "forum")}
+
+
+@st.dialog("Hand off", width="large")
+def handoff_dialog(target: str, cluster_id: str) -> None:
+    title, ic = HANDOFF[target]
+    st.html(f'<div class="card-h" style="margin:0 0 6px 0"><span class="t">{icon(ic)}{esc(title)}</span>'
+            f'<span class="r">{chip("Nothing is executed", "outline", "front_hand")}</span></div>')
+    try:
+        pv = client.post(f"/clusters/{cluster_id}/handoff/preview", {"target": target})
+    except client.ApiError as exc:
+        st.error(exc.detail, icon=":material/error:")
+        return
+    notice("deploy", "info", esc(pv.get("notice") or "Nothing is sent until you press Send. The analyzer only creates a "
+                                                      "ticket or posts a message; it never runs any of the steps."))
+    st.html(f'<div class="kv" style="margin:4px 0 8px 0"><div class="k">Sends to</div><div class="v mono">'
+            f'{esc(pv.get("endpoint") or "–")}</div><div class="k">Title</div><div class="v">{esc(pv.get("title") or "")}'
+            f'</div></div>')
+    ex = pv.get("existing")
+    if ex:
+        notice("serious", "confirmation_number", f'<b>{esc(ex.get("ref") or "A ticket")} is still open</b> for this incident '
+               f'(status {esc(ex.get("status") or "?")}). Sending again returns it instead of creating a duplicate, '
+               "unless you tick “Create another ticket”.")
+    st.code(pv.get("text") or "", language=None, wrap_lines=True)
+    with st.expander("Exact payload", icon=":material/data_object:"):
+        st.json(pv.get("payload") or {}, expanded=False)
+    force = st.checkbox("Create another ticket", key=f"ho_force_{target}") if ex else False
+    if not pv.get("configured"):
+        st.caption("This target is not configured yet: an administrator adds it on the Integrations page.")
+    if st.button("Send", type="primary", icon=":material/send:", disabled=not pv.get("configured"), key=f"ho_send_{target}"):
+        try:
+            out = client.post(f"/clusters/{cluster_id}/handoff", {"target": target, "force": bool(force)})
+        except client.ApiError as exc:
+            st.error(exc.detail, icon=":material/error:")
+            return
+        ref = out.get("number") or ""
+        url = out.get("url")
+        if out.get("result") == "existing":
+            st.info(out.get("message") or f"{ref} is still open; it was not created again.", icon=":material/info:")
+        elif target == "teams":
+            st.success("Posted to Teams.", icon=":material/check:")
+        else:
+            st.success(f"Created {ref}." + (f" [Open it]({url})" if url else ""), icon=":material/check:")
+        st.session_state["handoff_done"] = True
+
+
 with st.container(horizontal=True, key="guide_actions"):
     if client.can("feedback"):
         with st.popover("Accept", type="secondary" if low else "primary", icon=":material/thumb_up:"):
@@ -190,6 +238,12 @@ with st.container(horizontal=True, key="guide_actions"):
                         st.error(exc.detail, icon=":material/error:")
                 else:
                     st.toast("Sent to the knowledge managers' review queue.", icon=":material/send:")
+    if client.can("handoff"):
+        targets_ = {t["target"]: t for t in client.optional("/handoff/targets", default=[]) or []}
+        for tgt, (lab, ic) in HANDOFF.items():
+            if tgt in targets_ and st.button(lab, icon=f":material/{ic}:", key=f"ho_{tgt}",
+                                             help=targets_[tgt].get("detail") or "Preview first; nothing is sent until you press Send"):
+                handoff_dialog(tgt, cid)
     with st.popover("Developer handoff", icon=":material/content_copy:"):
         st.caption("Plain-text note for the owning team's ticket. Copy with the icon at the top right.")
         st.code(g.get("handoff_note") or f"{g.get('summary')}\nTemplate {cid}", language=None, wrap_lines=True)
@@ -242,6 +296,30 @@ else:
     if path:
         show(card(path, "Service map: where it started and how it spread", ic="hub",
                   sub="origin → affected services, first error per hop", right=map_tag))
+
+hop_notes = [h for h in corr.get("hops") or [] if h.get("timing_note")]
+if hop_notes and render_incident_graph is not None and graph and len(graph.get("nodes") or []) >= 2:
+    notice("serious", "history", "<b>A service logged errors before the origin.</b> "
+           + " ".join(f'{esc(h.get("service"))}: {esc(h["timing_note"])}' for h in hop_notes))
+
+# -- unified timeline: every service and platform in one sequence ---------------------------------------------------------
+tl = d.get("timeline") or {}
+if tl.get("entries"):
+    n_all = len(tl["entries"])
+    plats = ", ".join(tl.get("platforms") or []) or "the connected sources"
+    with st.container(key="card_timeline"):
+        st.html(f'<div class="card-h"><span class="t">{icon("timeline")}Unified timeline</span>'
+                f'<span class="s">{num(n_all)} entries from {num(len(tl.get("services") or []))} services on {esc(plats)}, '
+                f'{esc(hhmm(tl.get("start")))}–{esc(hhmm(tl.get("end")))} UTC · a burst of one signature is one row'
+                f'{" · truncated" if tl.get("truncated") else ""}</span></div>')
+        lim = None if n_all <= 14 or st.session_state.get(f"tl_all_{cid}") else 14
+        markup, has_links = timeline_html(tl, targets, colors, limit=lim)
+        if has_links:
+            html_with_copy(markup, key=f"tl_{cid}")
+        else:
+            st.html(markup)
+        if n_all > 14:
+            st.toggle(f"Show all {n_all} entries", key=f"tl_all_{cid}")
 
 main, side = st.columns([1.9, 1], gap="medium")
 
@@ -324,6 +402,29 @@ with side:
     ]
     show(card('<div class="kv" style="margin-top:0">' + "".join(f'<div class="k">{k}</div><div class="v">{v}</div>'
                                                                   for k, v in ctx) + "</div>", "Context", ic="info"))
+
+    hist = client.optional(f"/clusters/{cid}/handoffs", default=None,
+                           refresh="true" if st.session_state.pop("handoff_refresh", False) else None)
+    if hist:
+        items = []
+        for h in hist[:6]:
+            tgt = h.get("target")
+            lab, ic = HANDOFF.get(tgt, (tgt, "outgoing_mail"))
+            ref = esc(h.get("ref") or ("message" if tgt == "teams" else "–"))
+            url = h.get("url") if str(h.get("url") or "").startswith(("https://", "http://")) else None
+            ref_html = f'<a href="{esc(url)}" target="_blank" rel="noopener noreferrer">{ref}</a>' if url else ref
+            t = h.get("ticket") or {}
+            extra = " · ".join(x for x in (t.get("assignment_group"), t.get("assigned_to")) if x)
+            items.append(f'<div class="irow"><span>{chip("ServiceNow" if tgt == "servicenow" else "Teams", "outline", ic)}</span>'
+                         f'<div><div class="t"><b>{ref_html}</b> · {esc(h.get("status") or "")}</div>'
+                         f'<div class="m">{esc(h.get("user") or "")} · {esc(hhmm(h.get("ts")))} UTC'
+                         f'{" · " + esc(extra) if extra else ""}</div></div><span></span></div>')
+        show(card(f'<div class="ilist">{"".join(items)}</div>', "Hand-offs", ic="outgoing_mail",
+                  sub="tickets and messages sent for this incident"))
+        if any(h.get("target") == "servicenow" for h in hist) and st.button(
+                "Refresh ticket status", key=f"ho_refresh_{cid}", type="tertiary", icon=":material/sync:"):
+            st.session_state["handoff_refresh"] = True
+            st.rerun()
 
     fb = d.get("feedback") or []
     if fb:

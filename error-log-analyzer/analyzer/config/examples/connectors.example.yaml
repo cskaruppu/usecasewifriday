@@ -1,4 +1,4 @@
-# TCS RootSight - connector examples
+# RootSight - connector examples
 #
 # One documented entry for every connector type. Copy the entries you need into your config's
 # `sources:` (log sources) and `knowledge:` (KB / incidents / CMDB / changes) lists.

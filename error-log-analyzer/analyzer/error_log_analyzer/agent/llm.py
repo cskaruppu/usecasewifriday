@@ -69,7 +69,7 @@ PROVIDERS: list[dict[str, Any]] = [
      "needs_key": True, "key_env": "ANTHROPIC_API_KEY", "default_api_base": "",
      "help": "Needs an API key from the Claude Console (or ANTHROPIC_API_KEY) and pip install anthropic. "
              "claude-opus-5-5 is the most capable; claude-sonnet-5-5 and claude-haiku-5-5 cost less."},
-    {"provider": "openai_compatible", "title": "OpenAI-compatible gateway (e.g. TCS GenAI Lab)",
+    {"provider": "openai_compatible", "title": "OpenAI-compatible gateway (e.g. GenAI Lab)",
      "models": ["azure_ai/Claude Opus 4.6", "azure/genailab-maas-gpt-4.1", "azure/genailab-maas-gpt-5-mini",
                 "azure/genailab-maas-gpt-4.1-mini", "azure/genailab-maas-gpt-4o-mini", "azure/genailab-maas-gpt-4.1-nano"],
      "default_model": "azure_ai/Claude Opus 4.6", "needs_key": True,
@@ -783,6 +783,6 @@ def access_hint(message: str, cfg: Any = None, model: str | None = None, name: s
     base = str(getattr(cfg, "api_base", "") or "") if cfg is not None else ""
     if cfg is not None and getattr(cfg, "provider", "") == "anthropic" and base and "anthropic.com" not in base:
         text += (" This address is a gateway (LiteLLM), not the Claude API: set Provider to "
-                 "'OpenAI-compatible gateway (e.g. TCS GenAI Lab)'. Keep Claude (Anthropic API) for your own Claude key "
+                 "'OpenAI-compatible gateway (e.g. GenAI Lab)'. Keep Claude (Anthropic API) for your own Claude key "
                  "with an empty Base URL.")
     return text

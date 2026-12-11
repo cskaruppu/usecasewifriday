@@ -1,4 +1,4 @@
-# TCS RootSight: AI Error Log Analyzer & Resolution Guide
+# RootSight: AI Error Log Analyzer & Resolution Guide
 
 A read-only copilot for application support teams. It reads error logs from Splunk, Elasticsearch / OpenSearch,
 Grafana Loki, ServiceNow, log files or any HTTP/MCP source; groups them into error templates; classifies and

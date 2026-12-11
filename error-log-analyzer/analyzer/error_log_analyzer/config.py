@@ -108,7 +108,7 @@ class EngineConfig(BaseModel):
 
 class MaskingConfig(BaseModel):
     mask_ips: bool = True
-    presidio: bool = False  # needs: pip install "tcs-error-log-analyzer[presidio]" and a spaCy model
+    presidio: bool = False  # needs: pip install "rootsight[presidio]" and a spaCy model
 
 
 class SecurityConfig(BaseModel):
@@ -144,7 +144,7 @@ class KnowledgeGovernanceConfig(BaseModel):
 
 
 class Settings(BaseModel):
-    name: str = "TCS RootSight"
+    name: str = "RootSight"
     client: str = "Demo client (synthetic)"
     data_dir: str = "data"
     state_dir: str = "state"

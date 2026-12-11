@@ -277,7 +277,7 @@ with tab_ai:
                     help="Claude (Anthropic API): leave empty. The GenAI Lab gateway goes under "
                          "'OpenAI-compatible gateway' instead." if prov == "anthropic" else None)
                 out["name"] = st.text_input("Label", value=cfg.get("name") or "", key=f"{prefix}_name",
-                                            placeholder="e.g. TCS GenAI Lab")
+                                            placeholder="e.g. GenAI Lab")
             with c2:
                 has = bool(cfg.get("api_key_set")) and same
                 key = st.text_input("API key", type="password", key=f"{wk}_key",

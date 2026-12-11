@@ -1,4 +1,4 @@
-# Running the TCS RootSight on Windows
+# Running the RootSight on Windows
 
 **Short answer: yes.** The analyzer runs on a Windows 10 or 11 laptop with Python 3.11 or newer. It needs no cloud service and no LLM. Three demo modes are available:
 

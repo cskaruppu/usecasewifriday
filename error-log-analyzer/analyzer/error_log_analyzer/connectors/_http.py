@@ -25,8 +25,8 @@ import httpx
 from error_log_analyzer.connectors._common import collect_secrets, display_url, scrub
 from error_log_analyzer.connectors.base import ConnectorError
 
-PRODUCT_NAME = "TCS RootSight"
-USER_AGENT = "tcs-error-log-analyzer/0.1"
+PRODUCT_NAME = "RootSight"
+USER_AGENT = "rootsight/0.1"
 
 # ---------------------------------------------------------------------------
 # Keep secrets out of httpx's own INFO logs ("HTTP Request: GET https://...?api_key=...").

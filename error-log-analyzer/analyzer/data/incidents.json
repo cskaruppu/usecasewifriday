@@ -706,7 +706,7 @@
   {
     "id": "INC-10367",
     "title": "Credential stuffing with prompt-injection usernames",
-    "description": "A credential-stuffing burst used usernames containing instructions aimed at AI tools. The TCS RootSight flagged the text as an injection attempt and did not act on it.",
+    "description": "A credential-stuffing burst used usernames containing instructions aimed at AI tools. The RootSight flagged the text as an injection attempt and did not act on it.",
     "resolution": "Security Operations blocked the source ranges at the WAF (CHG0032090); no account was compromised.",
     "category": "Authentication / authorization",
     "service": "auth-gateway",

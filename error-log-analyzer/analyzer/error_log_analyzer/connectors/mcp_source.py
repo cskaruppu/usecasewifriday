@@ -46,7 +46,7 @@ from error_log_analyzer.connectors.registry import register
 from error_log_analyzer.models import ConnectionStatus, LogEvent, LogQuery
 
 T = TypeVar("T")
-CLIENT_NAME = "tcs-error-log-analyzer"
+CLIENT_NAME = "rootsight"
 CLIENT_VERSION = "0.1"
 
 

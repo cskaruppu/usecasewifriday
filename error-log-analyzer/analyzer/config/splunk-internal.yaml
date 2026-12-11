@@ -14,7 +14,7 @@
 #
 # To make something happen on screen, sign in to Splunk Web with a wrong password a few times:
 # within one poll a "Login failed" cluster appears or grows.
-name: TCS RootSight
+name: RootSight
 client: Splunk's own logs (real data)
 state_dir: state/splunk-internal
 

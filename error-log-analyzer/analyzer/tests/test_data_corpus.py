@@ -19,7 +19,7 @@ from error_log_analyzer.pipeline.parse import parse_lines
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
-PRODUCT = "TCS RootSight"
+PRODUCT = "RootSight"
 END = datetime(2026, 12, 11, 14, 32, tzinfo=timezone.utc)
 SAMPLE_START = END - timedelta(minutes=90)
 SAMPLE_DEPLOY = SAMPLE_START + timedelta(minutes=63)

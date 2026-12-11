@@ -1,4 +1,4 @@
-"""Synthetic log generator for the TCS RootSight demo.
+"""Synthetic log generator for the RootSight demo.
 
 Two modes::
 
@@ -44,7 +44,7 @@ from error_log_analyzer.demo.scenarios import (
 
 log = logging.getLogger("error_log_analyzer.demo")
 
-PRODUCT = "TCS RootSight"
+PRODUCT = "RootSight"
 EPOCH = datetime(2000, 1, 1, tzinfo=timezone.utc)
 FAR_FUTURE = datetime(9999, 1, 1, tzinfo=timezone.utc)
 

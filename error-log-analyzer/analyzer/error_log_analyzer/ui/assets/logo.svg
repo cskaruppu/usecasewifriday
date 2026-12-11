@@ -5,5 +5,5 @@
   <rect x="11" y="22.8" width="8" height="2.6" rx="1.3" fill="#ffffff" fill-opacity=".45"/>
   <rect x="7" y="15.4" width="2" height="5.2" rx="1" fill="#ffffff"/>
   <text x="42" y="14" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#736f66" letter-spacing=".2">AI Error Log Analyzer &amp; Resolution Guide</text>
-  <text x="42" y="31" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="16.5" font-weight="650" fill="#1b1a17">TCS RootSight</text>
+  <text x="42" y="31" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="16.5" font-weight="650" fill="#1b1a17">RootSight</text>
 </svg>

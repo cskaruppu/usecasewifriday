@@ -1,6 +1,6 @@
 # Model chain: copy these two blocks into your config (for example config/live.example.yaml) in place of `llm:`.
 #
-# 1. The TCS GenAI Lab gateway answers first.
+# 1. The GenAI Lab gateway answers first.
 # 2. If it does not answer (down, timing out, rejecting the key, a server error), your Claude API key answers.
 # 3. If neither answers, the local Ollama model answers, with minimal privilege:
 #    - it is never given tools, so it cannot run live Splunk / Elastic / Loki queries from the Ask assistant

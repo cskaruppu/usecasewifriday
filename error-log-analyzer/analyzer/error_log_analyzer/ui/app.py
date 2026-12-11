@@ -1,4 +1,4 @@
-"""Web UI for the TCS RootSight.
+"""Web UI for the RootSight.
 
 Run with ``python -m error_log_analyzer ui`` (the API must be running) or ``python -m error_log_analyzer demo``.
 """
@@ -40,7 +40,7 @@ def login_page() -> None:
     with left, st.container(key="loginbrand"):
         st.html(
             f'<div class="lb-logo"><img src="{BRAND_ICON}" alt=""><div><div class="b1">AI Error Log Analyzer &amp; Resolution Guide</div>'
-            f'<div class="b2">TCS RootSight</div></div></div>'
+            f'<div class="b2">RootSight</div></div></div>'
             '<div class="lb-h">From error logs to a cited, confidence-scored resolution guide.</div>'
             '<div class="lb-p">One console over Splunk, Elasticsearch, Loki, ServiceNow and log files. Errors are '
             'grouped into templates, linked across services and explained with the evidence that supports each claim.</div>'
@@ -175,7 +175,7 @@ def _persona_switched() -> None:
 
 with st.sidebar:
     st.html(f'<div class="brand"><img src="{BRAND_ICON}" alt=""><div><div class="b1">AI Error Log Analyzer &amp; Resolution Guide</div>'
-            f'<div class="b2">TCS RootSight</div></div></div>')
+            f'<div class="b2">RootSight</div></div></div>')
     for group, pages in GROUPS.items():
         st.html(f'<div class="navgroup">{esc(group)}</div>')
         for p in pages:

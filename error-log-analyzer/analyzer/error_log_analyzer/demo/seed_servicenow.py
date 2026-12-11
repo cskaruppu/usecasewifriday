@@ -1,7 +1,7 @@
 """Demo tooling: load the synthetic KB articles and incidents into a ServiceNow Personal Developer
 Instance (PDI), so the demo can show the ServiceNow knowledge / incident path.
 
-THIS SCRIPT WRITES TO SERVICENOW. It is separate from the TCS RootSight
+THIS SCRIPT WRITES TO SERVICENOW. It is separate from the RootSight
 runtime, whose ServiceNow connector only reads (Table API GET). Run it only against your own
 developer instance.
 
@@ -41,8 +41,8 @@ from error_log_analyzer.knowledge.local import parse_kb_markdown
 from error_log_analyzer.models import Incident, KBArticle
 from error_log_analyzer.pipeline.parse import parse_timestamp
 
-PRODUCT = "TCS RootSight"
-USER_AGENT = "tcs-error-log-analyzer-seed/0.1"
+PRODUCT = "RootSight"
+USER_AGENT = "rootsight-seed/0.1"
 _PDI_RE = re.compile(r"^dev\d+\.service-now\.com$", re.I)
 SN_CATEGORY = {"Database": "database", "Network / timeout": "network", "Resource": "hardware"}
 

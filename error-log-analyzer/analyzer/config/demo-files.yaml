@@ -1,7 +1,7 @@
 # Live demo on a laptop, no Docker needed.
 # The demo generator writes three services' logs to data/live/; the analyzer tails them every few seconds.
 # Start with:  python -m error_log_analyzer demo
-name: TCS RootSight
+name: RootSight
 client: Demo client (synthetic data)
 state_dir: state/demo-files
 

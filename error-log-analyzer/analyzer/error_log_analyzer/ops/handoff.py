@@ -44,7 +44,7 @@ from error_log_analyzer.models import ConnectionStatus
 from error_log_analyzer.pipeline.scoring import SEVERITY_LABELS
 from error_log_analyzer.store import from_epoch
 
-PRODUCT = "TCS RootSight"
+PRODUCT = "RootSight"
 TARGETS = ("servicenow", "teams")
 HUMAN_ONLY = "FOR HUMAN EXECUTION ONLY — the analyzer has not run and will not run any of these steps"
 DIAGNOSIS_ONLY = "Diagnosis only: the analyzer has not changed, restarted or rolled back anything."
@@ -453,7 +453,7 @@ def servicenow_payload(content: dict[str, Any], cfg: dict[str, Any]) -> dict[str
         "urgency": str(urgency),
         "category": SN_CATEGORY.get(content["category"], "software"),
         "correlation_id": f"ela:{content['cluster_id']}",
-        "correlation_display": "TCS Error Log Analyzer",
+        "correlation_display": "RootSight",
     }
     if content["handoff_note"]:
         payload["work_notes"] = (f"Hand-off note from the analyzer ({DIAGNOSIS_ONLY.lower()}):\n\n"

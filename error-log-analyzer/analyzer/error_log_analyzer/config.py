@@ -187,7 +187,27 @@ def load_settings(path: str | Path | None = None) -> Settings:
     settings = Settings.model_validate(expand_env(raw))
     settings.config_path = str(path)
     merge_integrations(settings)
+    apply_genailab(settings)
     return settings
+
+
+# Fixed model chain for the GenAI Lab gateway. Used whenever ELA_GENAILAB_API_KEY is set (Windows: setx), and it
+# replaces any model saved in the Integrations page. The key itself is never in code or config files.
+GENAILAB = {"name": "genailab", "provider": "openai_compatible", "api_base": "https://genailab.tcs.in",
+            "model": "azure/genailab-maas-gpt-4.1", "verify_tls": False, "timeout_seconds": 60,
+            "cooldown_seconds": 60}
+OPUS_FALLBACK = {"name": "claude", "provider": "anthropic", "model": "claude-opus-5-5", "effort": "high",
+                 "timeout_seconds": 120, "cooldown_seconds": 120}
+
+
+def apply_genailab(settings: Settings) -> None:
+    key = (env_value("ELA_GENAILAB_API_KEY") or "").strip()
+    if not key or (env_value("ELA_GENAILAB_OFF") or "").strip() in ("1", "true", "yes"):
+        return
+    model = (env_value("ELA_GENAILAB_MODEL") or "").strip() or GENAILAB["model"]
+    settings.llm = LLMConfig(**{**GENAILAB, "model": model, "api_key": key})
+    claude_key = (env_value("ANTHROPIC_API_KEY") or "").strip()
+    settings.llm_fallbacks = [LLMConfig(**{**OPUS_FALLBACK, "api_key": claude_key})] if claude_key else []
 
 
 def _entry_name(entry: dict[str, Any]) -> str:

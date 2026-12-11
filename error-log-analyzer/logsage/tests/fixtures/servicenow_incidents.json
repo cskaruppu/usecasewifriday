@@ -1,0 +1,32 @@
+{
+ "result": [
+  {
+   "sys_id": "i1",
+   "number": "INC0010042",
+   "short_description": "Payments failing with pool timeouts",
+   "description": "Checkout errors spiked.\n\nService: payments-api\nError signature: Connection is not available, request timed out\nCategory: Resource",
+   "close_notes": "Raised maximumPoolSize to 30. See KB0010001.",
+   "close_code": "Solution provided",
+   "category": "Database",
+   "subcategory": "",
+   "cmdb_ci": "payments-api",
+   "business_service": "",
+   "opened_at": "2026-08-14 10:12:00",
+   "resolved_at": "2026-08-14 11:02:30"
+  },
+  {
+   "sys_id": "i2",
+   "number": "INC0010043",
+   "short_description": "Orders API 503s",
+   "description": "Orders failing.",
+   "close_notes": "Scaled payments-api (KB-0214)",
+   "close_code": "Solution provided",
+   "category": "Network",
+   "subcategory": "",
+   "cmdb_ci": "",
+   "business_service": "Orders",
+   "opened_at": "2026-08-15 09:00:00",
+   "resolved_at": "2026-08-15 09:45:00"
+  }
+ ]
+}

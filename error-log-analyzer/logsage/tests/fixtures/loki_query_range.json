@@ -1,0 +1,41 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "streams",
+  "result": [
+   {
+    "stream": {
+     "service_name": "payments-api",
+     "env": "prod",
+     "host": "pay-1"
+    },
+    "values": [
+     [
+      "1796983260250000000",
+      "2026-12-11 10:01:00,250 ERROR payments-api 2.3.1 prod [trace_id=t-100 span_id=s-100] db.pool - Connection is not available, request timed out after 30000ms"
+     ],
+     [
+      "1796983320000000000",
+      "{\"level\":\"warn\",\"msg\":\"Slow query 2300 ms\",\"trace_id\":\"t-101\"}",
+      {
+       "trace_id": "t-101"
+      }
+     ]
+    ]
+   },
+   {
+    "stream": {
+     "service_name": "orders-api",
+     "env": "prod"
+    },
+    "values": [
+     [
+      "1796983410000000000",
+      "level=error msg=\"Upstream payments-api returned 503\" trace_id=t-200 caller=client.go:88"
+     ]
+    ]
+   }
+  ]
+ },
+ "stats": {}
+}

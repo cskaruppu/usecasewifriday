@@ -1,0 +1,10 @@
+2026-12-11 09:58:00,100 INFO payments-api 2.3.1 prod [trace_id=t-000 span_id=s-000] web.access - GET /health 200
+2026-12-11 10:01:00,250 ERROR payments-api 2.3.1 prod [trace_id=t-100 span_id=s-100] db.pool - Connection is not available, request timed out after 30000ms
+java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 30000ms.
+	at com.zaxxer.hikari.pool.HikariPool.createTimeoutException(HikariPool.java:696)
+	at com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java:197)
+	at com.demo.payments.PaymentService.charge(PaymentService.java:88)
+2026-12-11 10:02:00,000 WARN payments-api 2.3.1 prod [trace_id=t-101 span_id=s-101] db.pool - Pool stats (total=10, active=10, idle=0, waiting=37)
+2026-12-11 10:03:30,000 ERROR orders-api 1.8.0 prod [trace_id=t-200 span_id=s-200] order.client - Upstream payments-api returned 503
+2026-12-11 10:05:00,000 FATAL payments-api 2.3.1 prod [trace_id=t-300 span_id=s-300] app - Out of memory: Java heap space
+2026-12-11 11:30:00,000 ERROR payments-api 2.3.1 prod [trace_id=t-400 span_id=s-400] db.pool - Connection is not available, request timed out after 30000ms

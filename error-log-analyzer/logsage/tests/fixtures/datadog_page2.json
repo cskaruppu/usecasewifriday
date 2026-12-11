@@ -1,0 +1,33 @@
+{
+ "data": [
+  {
+   "id": "CCC",
+   "type": "log",
+   "attributes": {
+    "timestamp": "2026-12-11T10:03:00.000Z",
+    "status": "error",
+    "service": "orders-api",
+    "host": "ord-1",
+    "message": "Upstream payments-api returned 503",
+    "attributes": {
+     "trace_id": "t-200"
+    }
+   }
+  },
+  {
+   "id": "DDD",
+   "type": "log",
+   "attributes": {
+    "timestamp": "2026-12-11T12:00:00.000Z",
+    "status": "error",
+    "service": "orders-api",
+    "host": "ord-1",
+    "message": "outside the window",
+    "attributes": {}
+   }
+  }
+ ],
+ "meta": {
+  "page": {}
+ }
+}

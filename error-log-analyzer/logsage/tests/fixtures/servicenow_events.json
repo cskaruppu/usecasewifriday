@@ -1,0 +1,36 @@
+{
+ "result": [
+  {
+   "sys_id": "e1",
+   "time_of_event": "2026-12-11 10:01:00",
+   "source": "Dynatrace",
+   "node": "pay-1",
+   "resource": "jdbc-pool",
+   "type": "Pool exhausted",
+   "severity": "Critical",
+   "description": "Connection is not available, request timed out\nat com.demo.Payments.charge(Payments.java:88)",
+   "message_key": "pay-1-jdbc",
+   "additional_info": "{\"service\": \"payments-api\", \"trace_id\": \"t-100\", \"env\": \"prod\", \"region\": \"eu\"}",
+   "cmdb_ci": "payments-api",
+   "metric_name": "",
+   "event_class": "dynatrace",
+   "state": "Ready"
+  },
+  {
+   "sys_id": "e2",
+   "time_of_event": "2026-12-11 10:03:30",
+   "source": "SolarWinds",
+   "node": "ord-1",
+   "resource": "",
+   "type": "HTTP 503",
+   "severity": "3",
+   "description": "Upstream payments-api returned 503",
+   "message_key": "ord-1-http",
+   "additional_info": "not json",
+   "cmdb_ci": "",
+   "metric_name": "",
+   "event_class": "",
+   "state": "Processed"
+  }
+ ]
+}

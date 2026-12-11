@@ -1,0 +1,2 @@
+{"timestamp":"2026-12-11T10:00:05Z","level":"error","service":"inventory-api","message":"Redis timeout","trace_id":"t-900"}
+{"timestamp":"2026-12-11T10:00:06Z","level":"info","service":"inventory-api","message":"cache warmed"}

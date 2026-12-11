@@ -1,0 +1,47 @@
+{
+ "data": [
+  {
+   "id": "AAA",
+   "type": "log",
+   "attributes": {
+    "timestamp": "2026-12-11T10:01:00.250Z",
+    "status": "error",
+    "service": "payments-api",
+    "host": "pay-1",
+    "message": "Connection is not available, request timed out",
+    "tags": [
+     "env:prod"
+    ],
+    "attributes": {
+     "trace_id": "t-100",
+     "http": {
+      "status_code": 500
+     }
+    }
+   }
+  },
+  {
+   "id": "BBB",
+   "type": "log",
+   "attributes": {
+    "timestamp": "2026-12-11T10:02:00.000Z",
+    "status": "warn",
+    "service": "payments-api",
+    "host": "pay-2",
+    "message": "Slow query 2300 ms",
+    "tags": [],
+    "attributes": {
+     "trace_id": "t-101"
+    }
+   }
+  }
+ ],
+ "meta": {
+  "page": {
+   "after": "cursor-2"
+  }
+ },
+ "links": {
+  "next": "https://api.datadoghq.com/api/v2/logs/events?page[cursor]=cursor-2"
+ }
+}

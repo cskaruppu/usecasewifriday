@@ -1,0 +1,24 @@
+{
+ "result": [
+  {
+   "sys_id": "k1",
+   "number": "KB0010001",
+   "short_description": "HikariCP connection pool exhaustion",
+   "text": "<h2>Symptoms</h2><p>Requests fail with <code>Connection is not available</code>.</p><h2>Cause</h2><p>Pool too small or connections leaked.</p><h2>Diagnostic steps</h2><ol><li>Check pool metrics (active/idle/waiting).</li><li>Look for long transactions.</li></ol><h2>Resolution steps</h2><ol><li>[change] Increase maximumPoolSize through the standard change process.</li><li>Restart the leaking pod.</li></ol><h2>Verification</h2><p>No pool timeouts for 30 minutes.</p>",
+   "kb_category": "Database",
+   "meta": "id:KB-0213 | category:Resource | app:payments-api | tag:database | Connection is not available, request timed out | HikariPool",
+   "kb_knowledge_base": "IT",
+   "sys_updated_on": "2026-08-14 10:12:00"
+  },
+  {
+   "sys_id": "k2",
+   "number": "KB0010002",
+   "short_description": "Upstream 503 from payments-api",
+   "text": "<p><strong>Issue</strong></p><p>Callers see 503.</p><p><strong>Cause</strong></p><p>payments-api is overloaded.</p><p><strong>Resolution</strong></p><ul><li>Scale out payments-api.</li></ul>",
+   "kb_category": "Network",
+   "meta": "503, upstream",
+   "kb_knowledge_base": "IT",
+   "sys_updated_on": "2026-08-14 10:12:00"
+  }
+ ]
+}

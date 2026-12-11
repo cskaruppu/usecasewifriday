@@ -3,3 +3,7 @@ __pycache__/
 .venv/
 venv/
 .env
+# analyzer runtime state and live demo logs
+error-log-analyzer/*/state/
+error-log-analyzer/*/data/live/
+.pytest_cache/

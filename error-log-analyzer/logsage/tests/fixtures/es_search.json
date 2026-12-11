@@ -1,0 +1,72 @@
+{
+ "took": 3,
+ "timed_out": false,
+ "_shards": {
+  "total": 1,
+  "successful": 1,
+  "skipped": 0,
+  "failed": 0
+ },
+ "hits": {
+  "hits": [
+   {
+    "_index": ".ds-logs-app-2026.12.11",
+    "_id": "a1",
+    "_source": {
+     "@timestamp": "2026-12-11T10:01:00.250Z",
+     "log": {
+      "level": "ERROR",
+      "logger": "db.pool"
+     },
+     "service": {
+      "name": "payments-api",
+      "version": "2.3.1",
+      "environment": "prod"
+     },
+     "host": {
+      "name": "pay-1"
+     },
+     "message": "Connection is not available, request timed out after 30000ms",
+     "error": {
+      "stack_trace": "java.sql.SQLTransientConnectionException: HikariPool-1\n\tat com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java:197)",
+      "type": "java.sql.SQLTransientConnectionException"
+     },
+     "trace": {
+      "id": "t-100"
+     },
+     "span": {
+      "id": "s-100"
+     },
+     "labels": {
+      "team": "payments"
+     }
+    }
+   },
+   {
+    "_index": "filebeat-8",
+    "_id": "a2",
+    "_source": {
+     "@timestamp": "2026-12-11T10:03:30.000Z",
+     "service": {
+      "name": "orders-api"
+     },
+     "host": {
+      "name": "ord-1"
+     },
+     "message": "2026-12-11 10:03:30,000 ERROR orders-api 1.8.0 prod [trace_id=t-200 span_id=s-200] order.client - Upstream payments-api returned 503"
+    }
+   },
+   {
+    "_index": "logs-flat",
+    "_id": "a3",
+    "_source": {
+     "@timestamp": "2026-12-11T10:04:00.000Z",
+     "log.level": "warning",
+     "service.name": "inventory-api",
+     "message": "Cache miss ratio high",
+     "trace.id": "t-300"
+    }
+   }
+  ]
+ }
+}

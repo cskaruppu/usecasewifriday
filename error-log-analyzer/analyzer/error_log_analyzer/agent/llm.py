@@ -109,6 +109,10 @@ class _Tier:
     """One model endpoint: Claude (Anthropic SDK), an OpenAI-compatible gateway (OpenAI SDK), or LiteLLM."""
 
     def __init__(self, cfg: LLMConfig, store: Store | None = None, index: int = 0):
+        if cfg.provider in ("litellm", "openai") and cfg.api_base and "11434" not in cfg.api_base:
+            # a generic provider pointed at a gateway address: send the model name to that gateway as written
+            # (LiteLLM would read "azure/..." as Azure OpenAI and never reach the gateway)
+            cfg = cfg.model_copy(update={"provider": "openai_compatible"})
         self.cfg = cfg
         self.store = store
         self.index = index

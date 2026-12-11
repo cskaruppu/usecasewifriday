@@ -48,6 +48,7 @@ class UploadBody(BaseModel):
     filename: str = Field(default="upload.log", max_length=200)
     text: str
     service: str | None = None
+    force: bool = False  # analyze again even if this exact content was uploaded before
 
 
 class AskBody(BaseModel):
@@ -210,7 +211,7 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
     def upload(body: UploadBody, request: Request, user: User = Depends(require("analyze"))) -> dict[str, Any]:
         if len(body.text) > MAX_UPLOAD_CHARS:
             raise HTTPException(413, "File too large for an interactive upload (25 MB); point a file source at it instead")
-        out = eng(request).analyze_text(body.text, body.filename, body.service)
+        out = eng(request).analyze_text(body.text, body.filename, body.service, force=body.force)
         audit(request, user, "upload", {"filename": body.filename, "lines": out["lines"]}, out["events"])
         return out
 

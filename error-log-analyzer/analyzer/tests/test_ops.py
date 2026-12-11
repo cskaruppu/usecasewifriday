@@ -151,3 +151,22 @@ def test_store_migrates_an_old_database(tmp_path):
     cols = {r["name"] for r in s.query("PRAGMA table_info(events)")}
     assert {"tenant", "cloud"} <= cols
     assert "manual_minutes" in {r["name"] for r in s.query("PRAGMA table_info(feedback)")}
+
+
+def test_same_upload_is_not_counted_twice(api):
+    h = login(api, "engineer")
+    before = {c["cluster_id"]: c["count"] for c in api.get("/clusters?window=100000", headers=h).json()}
+    again = api.post("/analyze/upload", json={"filename": "copy.log", "text": "\n".join(demo_lines(60))}, headers=h)
+    assert again.json()["duplicate"] is True and "already analyzed" in again.json()["note"]
+    assert {c["cluster_id"]: c["count"] for c in api.get("/clusters?window=100000", headers=h).json()} == before
+    forced = api.post("/analyze/upload", json={"filename": "copy.log", "text": "\n".join(demo_lines(60)),
+                                               "force": True}, headers=h).json()
+    assert forced["duplicate"] is False
+    after = {c["cluster_id"]: c["count"] for c in api.get("/clusters?window=100000", headers=h).json()}
+    assert all(after[k] == 2 * v for k, v in before.items())
+
+
+def test_hops_carry_an_iso_first_error_time(api):
+    d = api.get(f"/clusters/{api.clusters[0]}", headers=login(api, "engineer")).json()
+    hops = d["correlation"]["hops"]
+    assert hops and all(h["first_error_at"].startswith("2026-12-11T") for h in hops)

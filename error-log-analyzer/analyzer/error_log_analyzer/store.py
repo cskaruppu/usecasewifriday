@@ -64,6 +64,9 @@ CREATE TABLE IF NOT EXISTS kb_drafts (
   id INTEGER PRIMARY KEY AUTOINCREMENT, cluster_id TEXT, title TEXT, body TEXT, status TEXT,
   user TEXT, created REAL
 );
+CREATE TABLE IF NOT EXISTS uploads (
+  hash TEXT PRIMARY KEY, ts REAL, filename TEXT, result TEXT
+);
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, user TEXT, role TEXT, action TEXT, detail TEXT,
   result_size INTEGER
@@ -184,7 +187,7 @@ class Store:
     def reset(self) -> None:
         with self._lock:
             for table in ("events", "clusters", "cluster_minutes", "template_ids", "deployments", "guides",
-                          "feedback", "labels", "kb_drafts", "llm_usage", "counters"):
+                          "feedback", "labels", "kb_drafts", "llm_usage", "counters", "uploads"):
                 self._db.execute(f"DELETE FROM {table}")
             self._db.commit()
 

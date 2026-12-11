@@ -777,6 +777,69 @@ table.dt td.go .ms {color: var(--line-strong); font-size: 20px; transition: tran
 .svcmap-h .t .ms {font-size: 18px; color: var(--ink-3); margin-right: 6px; vertical-align: -4px;}
 .svcmap-h .s {font-size: 12.5px; color: var(--ink-3);}
 .svcmap-h .r {margin-left: auto; display: flex; gap: 6px;}
+/* heatmap (one sequential hue; numbers in the cells) */
+.hm {display: grid; gap: 3px; grid-template-columns: minmax(120px, 170px) repeat(var(--cols), minmax(0, 1fr)) 128px;
+  align-items: center; font-size: 11.5px;}
+.hm .hl {color: var(--ink); font-weight: 550; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding-right: 8px;}
+.hm .hh {color: var(--ink-3); font-size: 10.5px; text-align: center; font-variant-numeric: tabular-nums; padding-bottom: 2px;
+  white-space: nowrap; overflow: hidden;}
+.hm .hh.skip {visibility: hidden;}
+.hm .c {height: 32px; border-radius: 4px; display: flex; align-items: center; justify-content: center;
+  font-variant-numeric: tabular-nums; font-weight: 550; color: var(--ink); background: var(--surface-2);
+  border: 1px solid transparent;}
+.hm .c.z {color: var(--line-strong); border-color: var(--line); background: var(--surface);}
+.hm .c.dk {color: #fff;}
+.hm .tt {padding-left: 10px; display: flex; gap: 6px; align-items: center; justify-content: flex-end;
+  font-variant-numeric: tabular-nums; font-weight: 650; color: var(--ink); font-size: 12.5px;}
+.hmleg {display: flex; gap: 10px; align-items: center; margin-top: 10px; font-size: 11.5px; color: var(--ink-3); flex-wrap: wrap;}
+.hmleg .ramp {display: inline-flex; gap: 2px;}
+.hmleg .ramp i {width: 26px; height: 10px; border-radius: 2px; display: inline-block;}
+.hmleg .ramp span {display: inline-flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px;
+  font-variant-numeric: tabular-nums;}
+/* status tiles (icon + label + count) */
+.stiles {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;}
+.stile {border: 1px solid; border-radius: var(--r-md); padding: 10px 12px;}
+.stile .l {display: flex; gap: 6px; align-items: center; font-size: 12.5px; font-weight: 600;}
+.stile .l .ms {font-size: 17px;}
+.stile .v {font-size: 24px; font-weight: 650; letter-spacing: -0.02em; color: var(--ink); margin-top: 4px; line-height: 1.15;}
+.stile .c {font-size: 11.5px; color: var(--ink-2); margin-top: 2px;}
+.stile.zero {background: var(--surface) !important; border-color: var(--line) !important;}
+.stile.zero .l {color: var(--ink-2) !important;}
+/* compact item lists (aging, queue, handover) */
+.ilist {display: flex; flex-direction: column;}
+.irow {display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 9px 0;
+  border-top: 1px solid #efede7;}
+.irow:first-child {border-top: 0; padding-top: 2px;}
+.irow .t {font-size: 13px; color: var(--ink); line-height: 1.4;}
+.irow .t .mono {font-size: 12px;}
+.irow .m {font-size: 11.5px; color: var(--ink-3); margin-top: 2px; line-height: 1.45;}
+.irow .r {text-align: right; display: flex; flex-direction: column; gap: 4px; align-items: flex-end;}
+.irow .age {font-variant-numeric: tabular-nums; font-weight: 650; font-size: 13px; color: var(--ink);}
+/* report narrative */
+.narr {background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--r-md);
+  padding: 14px 18px; font-size: 14.5px; line-height: 1.6; color: var(--ink);}
+.narr .by {display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 11.5px; color: var(--ink-3);}
+.narr p {margin: 0 0 8px 0;}
+.narr p:last-of-type {margin-bottom: 0;}
+.counts {display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 4px 0;}
+/* queue columns */
+.qhead {display: flex; gap: 8px; align-items: center; margin: 4px 0 8px 0;}
+.qhead .n {font-size: 12.5px; color: var(--ink-3);}
+.qcard {background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 11px 13px; margin-bottom: 8px;}
+.qcard .tpl {font-family: var(--font-mono); font-size: 12px; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere;}
+.qcard .who {font-size: 12px; color: var(--ink-2); margin-top: 6px;}
+.qcard .why {font-size: 11.5px; color: var(--ink-3); margin-top: 3px; line-height: 1.45;}
+.qcard .chips {margin-top: 8px;}
+/* permission matrix */
+.pm {width: 100%%; border-collapse: collapse; font-size: 12.5px;}
+.pm th {font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3);
+  text-align: center; padding: 6px 6px; border-bottom: 1px solid var(--line);}
+.pm th:first-child, .pm td:first-child {text-align: left;}
+.pm td {padding: 6px 6px; border-bottom: 1px solid #efede7; text-align: center; color: var(--ink);}
+.pm td:first-child {font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-2);}
+.pm .y {color: #1d6b2a; font-size: 17px;}
+.pm .n {color: var(--line-strong);}
 """
 
 
@@ -1660,3 +1723,101 @@ def html_with_copy(markup: str, key: str) -> None:
         st.html(markup)
         return
     _HTML(data={"html": markup, "sig": str(abs(hash(markup)))}, key=key)
+
+
+# ---------------------------------------------------------------------------------------------
+# Operations overview, queues, reports
+# ---------------------------------------------------------------------------------------------
+
+# One sequential hue (the first chart series, light to dark) for counts; status colours stay for status.
+SEQ = ["#e3eefb", "#c2dbf6", "#94bff0", "#5f9ee6", "#2f7bd6", "#1b57a8"]
+DIM_LABEL = {"client": "Client", "service": "Application", "env": "Environment", "cloud": "Cloud"}
+
+
+def _bin(v: float, top: float) -> int:
+    return min(len(SEQ) - 1, max(0, int((v / top) * len(SEQ) - 1e-9))) if top > 0 else 0
+
+
+def heatmap_html(hm: dict[str, Any], buckets: list[str], width_minutes: float) -> str:
+    """Rows x time buckets, darker = more ERROR+ events; the count is printed in each cell."""
+    rows = hm.get("rows") or []
+    top = float(hm.get("max") or 0) or max((max(r.get("counts") or [0]) for r in rows), default=0)
+    n = len(buckets)
+    every = 1 if n <= 12 else 2 if n <= 24 else 4
+    span = fmt_minutes(width_minutes)
+    head = '<span></span>' + "".join(
+        f'<span class="hh{"" if i % every == 0 else " skip"}">{esc(hhmm(b))}</span>' for i, b in enumerate(buckets)) \
+        + '<span class="hh" style="text-align:right;padding-right:2px">Total</span>'
+    body = []
+    for r in rows:
+        cells = []
+        for i, v in enumerate(r.get("counts") or []):
+            when = f"{hhmm(buckets[i])} UTC, {span}" if i < n else ""
+            if not v:
+                cells.append(f'<span class="c z" title="{esc(r.get("label"))} · {esc(when)} · no errors">·</span>')
+                continue
+            k = _bin(v, top)
+            cells.append(f'<span class="c{" dk" if k >= 3 else ""}" style="background:{SEQ[k]}" '
+                         f'title="{esc(r.get("label"))} · {esc(when)} · {v:,} errors">{compact(v)}</span>')
+        fatal = chip(f'{num(r["critical"])} fatal', "critical", "dangerous", title="FATAL events in the window") \
+            if r.get("critical") else ""
+        body.append(f'<span class="hl" title="{esc(r.get("label"))}">{esc(r.get("label"))}</span>{"".join(cells)}'
+                    f'<span class="tt">{fatal}{num(r.get("total"))}</span>')
+    steps = [top * i / len(SEQ) for i in range(len(SEQ))]
+    ramp = "".join(f'<span><i style="background:{c}"></i>{compact(round(lo)) if i else "1"}</span>'
+                   for i, (c, lo) in enumerate(zip(SEQ, steps, strict=True)))
+    legend = (f'<div class="hmleg"><span>ERROR+ events per {esc(span)}</span><span class="ramp">{ramp}</span>'
+              f'<span>darker = more errors · hover a cell for the exact count</span></div>')
+    return f'<div class="hm" style="--cols:{n}" role="table">{head}{"".join(body)}</div>{legend}'
+
+
+def stacked_time_bars(df: pd.DataFrame, order: list[str], colors: list[str], height: int = 220,
+                      bar_minutes: float = 5) -> alt.Chart:
+    """Stacked bars over time, one y-axis, legend on top (two or more series from the categorical palette)."""
+    top = _nice_top(float(df.groupby("time")["errors"].sum().max() or 0))
+    size = 14 if bar_minutes <= 5 else 18
+    return alt.Chart(df).mark_bar(size=size, cornerRadiusTopLeft=2, cornerRadiusTopRight=2).encode(
+        x=_x(), y=_y("Events", top),
+        color=alt.Color("kind:N", scale=alt.Scale(domain=order, range=colors), sort=order,
+                        legend=alt.Legend(orient="top", title=None, labelFont="Inter", labelFontSize=12,
+                                          labelColor=INK, symbolType="square", direction="horizontal")),
+        order=alt.Order("rank:Q"),
+        tooltip=[alt.Tooltip("time:T", title="From (UTC)", format="%H:%M"), alt.Tooltip("kind:N", title="Errors"),
+                 alt.Tooltip("errors:Q", title="Events", format=",d")],
+    ).properties(height=height).configure_view(strokeWidth=0).configure(font="Inter", background=T["surface"])
+
+
+def sla_tiles(sla: dict[str, Any]) -> str:
+    """On track / at risk / likely breach as status tiles: icon + label + count, tinted only when non-zero."""
+    tiles = []
+    for key, status in (("on_track", "on track"), ("at_risk", "at risk"), ("likely_breach", "likely breach")):
+        tone, ic, lab = SLA[status]
+        bg, bd, ink = TONES[tone]
+        n = int(sla.get(key) or 0)
+        tiles.append(f'<div class="stile{" zero" if not n and key != "on_track" else ""}" '
+                     f'style="background:{bg};border-color:{bd}"><div class="l" style="color:{ink}">{icon(ic)}{lab}</div>'
+                     f'<div class="v">{num(n)}</div><div class="c">open incident{"s" if n != 1 else ""}</div></div>')
+    return f'<div class="stiles">{"".join(tiles)}</div>'
+
+
+def aging_list(items: list[dict[str, Any]], colors: dict[str, str] | None = None) -> str:
+    rows = []
+    for a in items:
+        rows.append(f'<div class="irow"><span>{sev_chip(a.get("severity"))}</span>'
+                    f'<div><div class="t"><span class="mono">{esc(a.get("cluster_id"))}</span> · {esc(a.get("service"))}'
+                    f'{" · " + esc(a["client"]) if a.get("client") else ""}</div>'
+                    f'<div class="m">{esc((a.get("template") or "")[:110])}</div>'
+                    f'<div class="m">{esc((a.get("summary") or "").replace("->", "→"))}</div></div>'
+                    f'<div class="r"><span class="age">{esc(fmt_minutes(a.get("age_minutes")))}</span>'
+                    f'{sla_chip(a.get("status"))}</div></div>')
+    return f'<div class="ilist">{"".join(rows)}</div>'
+
+
+def narrative(text: str | None, by: str | None, generated_at: str | None = None) -> str:
+    """The report's opening summary; says whether a model wrote it or it was assembled from the evidence."""
+    paras = "".join(f"<p>{rich(p.strip(), bare=False)}</p>" for p in str(text or "").split("\n\n") if p.strip())
+    who = by or "evidence"
+    label = f"Written by {who[4:]}" if who.startswith("llm:") else "Assembled from the evidence · no LLM"
+    when = f" · generated {esc(hhmm(generated_at))} UTC" if generated_at else ""
+    return (f'<div class="narr">{paras or "<p>No summary.</p>"}<div class="by">{icon("psychology")}'
+            f'{esc(label)}{when}</div></div>')

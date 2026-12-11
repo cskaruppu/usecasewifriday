@@ -962,6 +962,122 @@ BENIGN_SIGNATURES = {
 
 
 # ---------------------------------------------------------------------------
+# Kubernetes: pod metadata, events and container restarts
+# ---------------------------------------------------------------------------
+#
+# Each app runs as one pod; ``Simulator.host_at`` is its pod name. A container that is OOMKilled or crashes
+# restarts inside the same pod (restartPolicy: Always), so the pod name stays and restartCount goes up by one.
+# Only a rollout (``Simulator._deploy``) creates a new pod. Kubernetes events reach the app's log stream through
+# an event exporter (logger "kubernetes.events") and carry pod, namespace, container and node as fields.
+
+K8S_NAMESPACE = {"payments-api": "payments", "order-service": "orders", "auth-gateway": "identity"}
+K8S_NODE = {"payments-api": "k8s-node-b2", "order-service": "k8s-node-a1", "auth-gateway": "k8s-node-c3"}
+K8S_MEMORY_LIMIT = {"payments-api": "2Gi", "order-service": "2Gi", "auth-gateway": "1Gi"}
+K8S_LOGGER = "kubernetes.events"
+LIFECYCLE_TICK = 2.0  # seconds between lifecycle checks of a crash-looping container
+
+
+def k8s_event(sim: Any, service: str, at: datetime, message: str, *, reason: str, level: str = "WARN",
+              **extra: Any) -> LogLine:
+    """A Kubernetes event about the service's pod, as an event exporter forwards it."""
+    fields: dict[str, Any] = {"pod": sim.host_at(service, at), "namespace": K8S_NAMESPACE[service],
+                              "container": service, "node": K8S_NODE[service], "component": "kubelet",
+                              "reason": reason, **extra}
+    if APPS[service].fmt == "logfmt":  # logfmt lines have no logger name otherwise
+        fields = {"logger": K8S_LOGGER, **fields}
+    return make_line(sim, service, at, level, message, logger=K8S_LOGGER, fields=fields)
+
+
+def oomkilled_event(sim: Any, service: str, at: datetime, restart_count: int) -> LogLine:
+    pod = sim.host_at(service, at)
+    return k8s_event(sim, service, at, f"Container {service} in pod {pod} was OOMKilled (exit code 137), "
+                     f"restartCount={restart_count}", reason="OOMKilled", exit_code=137,
+                     restart_count=restart_count, memory_limit=K8S_MEMORY_LIMIT[service])
+
+
+def pod_ip(pod: str) -> str:
+    """A stable documentation-range (RFC 5737) address for a pod."""
+    return f"192.0.2.{64 + int(hashlib.sha1(pod.encode()).hexdigest(), 16) % 128}"
+
+
+def backoff_seconds(restarts: int) -> float:
+    """kubelet's restart back-off before restart number ``restarts + 1``: 10 s, doubling, capped at 5 minutes."""
+    return min(300.0, 10.0 * 2 ** max(0, restarts))
+
+
+def service_down(sim: Any, service: str, at: datetime) -> bool:
+    """True while an active scenario has ``service``'s container crashed or restarting."""
+    for a in list(getattr(sim, "active", {}).values()):
+        sc = a.scenario
+        if sc.outage is not None and sc.service == service and a.live(at) and sc.outage(sim, a.state, at):
+            return True
+    return False
+
+
+def restart_lines(sim: Any, service: str, start: datetime, n: int, scenario: str) -> list[LogLine]:
+    """Startup sequence of a container that kubelet starts again at ``start`` (same pod, same version)."""
+    lines = startup_lines(sim, service, start - timedelta(seconds=2), sim.version_at(service, start),
+                          sim.config_at(service, start))
+    for line in lines:
+        line.scenario = scenario
+        line.rollout = f"{service}#restart-{n}"  # dropped if a rollout replaces the pod first
+    return lines
+
+
+# A crash-looping container is planned as a list of lives, extended lazily from the seeded RNG so that request
+# hooks, background lines and the outage check agree on when it is up. A life is a dict: n (its restartCount),
+# start (process starts), up (serving), down (killed or crashed), end (how it died) and scenario-specific keys.
+LifeFactory = Callable[[Any, dict[str, Any], int, datetime], dict[str, Any]]
+LifeEvents = Callable[[Any, dict[str, Any], "dict[str, Any] | None"], list[tuple[Any, datetime, Callable[[], list[LogLine]]]]]
+
+
+def plan_lives(sim: Any, state: dict[str, Any], t: datetime, new_life: LifeFactory) -> list[dict[str, Any]]:
+    lives = state["lives"]
+    while lives[-1]["down"] <= t + timedelta(seconds=90):
+        prev = lives[-1]
+        start = prev["down"] + timedelta(seconds=backoff_seconds(prev["n"]))
+        lives.append(new_life(sim, state, prev["n"] + 1, start))
+    return lives
+
+
+def life_at(sim: Any, state: dict[str, Any], t: datetime, new_life: LifeFactory) -> tuple[dict[str, Any] | None, str]:
+    """The life covering ``t`` and its phase: "before" (the previous pod still serves), "booting", "up" or "down"."""
+    lives = plan_lives(sim, state, t, new_life)
+    if t < lives[0]["start"]:
+        return None, "before"
+    life = next(lv for lv in reversed(lives) if lv["start"] <= t)
+    if t >= life["down"]:
+        return life, "down"
+    if t < life["up"]:
+        return life, "before" if life.get("rolling") else "booting"
+    return life, "up"
+
+
+def life_progress(life: dict[str, Any], t: datetime) -> float:
+    """0 when the container starts serving, 1 when it dies."""
+    return max(0.0, min(1.0, (t - life["up"]) / (life["down"] - life["up"])))
+
+
+def lifecycle_lines(sim: Any, state: dict[str, Any], at: datetime, service: str, new_life: LifeFactory,
+                    events: LifeEvents) -> list[LogLine]:
+    """Lines for lifecycle events due by the next tick, written once each with their exact timestamps."""
+    horizon = at + timedelta(seconds=LIFECYCLE_TICK + 0.5)
+    lives = plan_lives(sim, state, horizon, new_life)
+    done = state.setdefault("done", set())
+    out: list[LogLine] = []
+    for i, life in enumerate(lives):
+        if life["start"] > horizon:
+            break
+        for key, when, build in events(sim, life, lives[i + 1] if i + 1 < len(lives) else None):
+            if key not in done and when <= horizon:
+                done.add(key)
+                out += build()
+    for line in out:
+        line.rollout = line.rollout or f"{service}#lifecycle"  # a rollout drops what is not written yet
+    return out
+
+
+# ---------------------------------------------------------------------------
 # Scenarios
 # ---------------------------------------------------------------------------
 
@@ -1163,11 +1279,29 @@ def _config_missing_warmup(sim: Any, at: datetime, state: dict[str, Any]) -> lis
 
 
 # 8. memory-pressure ----------------------------------------------------------
+#
+# The export cache lives in the gunicorn workers. A worker above 512 MB is recycled by the worker monitor; when
+# the cache is large, several workers grow at once, the container passes its 2Gi limit and the kernel kills it
+# (cgroup v2 kills the whole container): Kubernetes reports OOMKilled (exit code 137) and restarts it in the same
+# pod with an empty cache. While it restarts, the gateway's connections are refused.
+
+MEMORY_KINDS = ("order_export", "order_get", "checkout")
+MEMORY_CACHE_HIGH = 600  # export cache entries above which workers run near their limit
+
+
+def _memory_outage(sim: Any, state: dict[str, Any], t: datetime) -> bool:
+    return any(start <= t < end for start, end in state.get("down", []))
 
 
 def _memory_order(call: Call) -> Outcome | None:
     req, rng = call.req, call.rng
-    if rng.random() >= (0.7 if req.kind == "order_export" else 0.04):
+    if _memory_outage(call.sim, call.state, call.at):
+        return Outcome(502, rng.randint(1, 4), [], "Bad Gateway",
+                       gateway_msg="upstream order-service connection refused (ECONNREFUSED)")
+    if req.kind not in MEMORY_KINDS:
+        return None  # payment and refund lookups only feel the container restarts
+    high = call.state.get("entries", 900) >= MEMORY_CACHE_HIGH
+    if rng.random() >= ((0.7 if high else 0.15) if req.kind == "order_export" else 0.04):
         return None
     lat = rng.randint(900, 4000)
     lines = [order_line(call, "ERROR", f"Unhandled MemoryError in {req.spec.method} {req.order_path()}",
@@ -1179,7 +1313,17 @@ def _export_request(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLi
     return sim.simulate("order_export", at)
 
 
+def _reset_effect(rng: Any) -> Effect:
+    """A request in flight on a worker that is killed: the gateway sees the connection reset."""
+    def reset(call: Call) -> Outcome:
+        return Outcome(502, rng.randint(200, 2000), [], "Bad Gateway",
+                       gateway_msg="upstream order-service connection reset (ECONNRESET)")
+    return Effect("memory-reset", order=reset, scenario="memory-pressure", priority=True)
+
+
 def _worker_restart(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
+    if _memory_outage(sim, state, at) or state.get("entries", 900) < MEMORY_CACHE_HIGH:
+        return []  # the container is restarting, or its cache is still small
     rng = sim.rng
     pid = state.get("pid") or rng.randint(20, 4000)
     new_pid = rng.randint(20, 4000)
@@ -1188,22 +1332,43 @@ def _worker_restart(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLi
                        f"(rss={rng.randint(513, 590)}MB, limit=512MB), restarting", logger="order.worker_monitor"),
              make_line(sim, "order-service", at + ms(400), "INFO", f"Booting worker with pid: {new_pid}",
                        logger="gunicorn.error")]
-
-    def reset(call: Call) -> Outcome:
-        return Outcome(502, rng.randint(200, 2000), [], "Bad Gateway",
-                       gateway_msg="upstream order-service connection reset (ECONNRESET)")
     lines += sim.simulate(rng.choice(["order_get", "checkout"]), at + ms(rng.randint(5, 60)),
-                          forced=[Effect("memory-reset", order=reset, scenario="memory-pressure")])
+                          forced=[_reset_effect(rng)])
+    return lines
+
+
+def _container_oomkill(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
+    """The container passes its memory limit: OOMKilled, in-flight requests reset, restart after the back-off."""
+    rng = sim.rng
+    n = state["restarts"] = state.get("restarts", 0) + 1
+    start = at + timedelta(seconds=backoff_seconds(n - 1))
+    lines = sim.simulate(rng.choice(["order_get", "checkout"]), at + ms(rng.randint(5, 60)),
+                         forced=[_reset_effect(rng)])
+    state.setdefault("down", []).append((at, start + timedelta(seconds=1.5)))  # "Listening at" 1.4 s after start
+    lines.append(oomkilled_event(sim, "order-service", at + ms(800), n))
+    lines += restart_lines(sim, "order-service", start, n, "memory-pressure")
+    state["pid"] = None
+    state["entries"] = rng.randint(120, 260)  # the new workers start with an empty cache
+    state["oom_at"] = 1500 + rng.randint(0, 300)
     return lines
 
 
 def _worker_memory_high(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
-    entries = state.get("entries", 900) + sim.rng.randint(40, 120)
+    if _memory_outage(sim, state, at):
+        return []
+    rng = sim.rng
+    entries = state.get("entries", 900) + rng.randint(40, 120)
     state["entries"] = entries
-    return [make_line(sim, "order-service", at, "INFO", f"Worker {sim.rng.randint(20, 4000)} memory "
-                      f"rss={sim.rng.randint(430, 511)}MB (limit=512MB)", logger="order.worker_monitor"),
-            make_line(sim, "order-service", at + ms(5), "INFO", f"Order export cache: entries={entries}, "
-                      f"approx_mb={entries // 4}", logger="order.reports")]
+    rss = rng.randint(430, 511) if entries >= MEMORY_CACHE_HIGH else 170 + entries // 4 + rng.randint(0, 40)
+    lines = [make_line(sim, "order-service", at, "INFO", f"Worker {rng.randint(20, 4000)} memory "
+                       f"rss={rss}MB (limit=512MB)", logger="order.worker_monitor"),
+             make_line(sim, "order-service", at + ms(5), "INFO", f"Order export cache: entries={entries}, "
+                       f"approx_mb={entries // 4}", logger="order.reports")]
+    if "oom_at" not in state:
+        state["oom_at"] = 1500 + rng.randint(0, 300)
+    if entries >= state["oom_at"]:
+        lines += _container_oomkill(sim, at + ms(rng.randint(500, 4000)), state)
+    return lines
 
 
 # 9. disk-full ----------------------------------------------------------------
@@ -1299,6 +1464,333 @@ def _stuffing_block(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLi
     n = max(state.get("fails", {}).get(ip, 0), 20)
     return [make_line(sim, "auth-gateway", at, "ERROR", f"Too many failed logins from {ip}, blocking for 900s",
                       fields={"failures": n, "window_s": 60, "ip": ip})]
+
+
+# 14. jvm-heap-oom ------------------------------------------------------------
+#
+# payments-api 2.3.2 keeps every idempotency key with its serialized response in an unbounded in-memory map.
+# The container limit is 2Gi and the heap is 75% of it (1536 MB). Each container life: heap after GC climbs,
+# G1 falls back to multi-second "Pause Full" collections, requests start failing with OutOfMemoryError, the
+# liveness probe times out, and the container passes its memory limit (heap plus thread stacks, metaspace and
+# direct buffers): OOMKilled, exit code 137. kubelet restarts it in the same pod after the back-off, Spring Boot
+# starts again and the cycle repeats with restartCount 1, 2, 3 ...
+
+JVM_HEAP_MAX_MB = 1536
+JVM_OOM_MSG = ("Servlet.service() for servlet [dispatcherServlet] in context with path [] threw exception "
+               "[Handler dispatch failed: java.lang.OutOfMemoryError: Java heap space] with root cause")
+JVM_DISPATCHER_LOGGER = "org.apache.catalina.core.ContainerBase.[Tomcat].[localhost].[/].[dispatcherServlet]"
+JVM_MEMORY_LOGGER = "com.example.payments.monitoring.JvmMemoryMonitor"
+_JVM_HEAP_CURVE = ((0.0, 0.55, 22.0, 80.0), (0.55, 0.8, 80.0, 92.0), (0.8, 1.0, 92.0, 99.6))
+
+_OOM_FRAMES = {
+    "checkout": ["\tat java.base/java.util.Arrays.copyOf(Arrays.java:3537)",
+                 "\tat java.base/java.io.ByteArrayOutputStream.ensureCapacity(ByteArrayOutputStream.java:100)",
+                 "\tat java.base/java.io.ByteArrayOutputStream.write(ByteArrayOutputStream.java:130)",
+                 "\tat com.fasterxml.jackson.core.json.UTF8JsonGenerator._flushBuffer(UTF8JsonGenerator.java:2203)",
+                 "\tat com.fasterxml.jackson.databind.ObjectMapper.writeValueAsBytes(ObjectMapper.java:3888)",
+                 "\tat com.example.payments.idempotency.IdempotencyStore.remember(IdempotencyStore.java:64)",
+                 "\tat com.example.payments.service.PaymentService.authorize(PaymentService.java:151)",
+                 "\tat com.example.payments.web.PaymentController.create(PaymentController.java:57)"],
+    "lookup": ["\tat java.base/java.util.Arrays.copyOf(Arrays.java:3537)",
+               "\tat java.base/java.lang.AbstractStringBuilder.ensureCapacityInternal(AbstractStringBuilder.java:228)",
+               "\tat java.base/java.lang.AbstractStringBuilder.append(AbstractStringBuilder.java:582)",
+               "\tat java.base/java.lang.StringBuilder.append(StringBuilder.java:179)",
+               "\tat com.example.payments.idempotency.IdempotencyStore.keyFor(IdempotencyStore.java:91)"],
+}
+
+
+def jvm_oom_stack(kind: str) -> str:
+    frames = _OOM_FRAMES["checkout"] if kind == "checkout" else (
+        _OOM_FRAMES["lookup"] + _APP_FRAMES.get(kind, _APP_FRAMES["payment_status"]))
+    return "\n".join([
+        "java.lang.OutOfMemoryError: Java heap space", *frames,
+        "\tat java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)",
+        "\tat org.springframework.web.method.support.InvocableHandlerMethod.doInvoke(InvocableHandlerMethod.java:255)",
+        "\tat org.springframework.web.servlet.DispatcherServlet.doDispatch(DispatcherServlet.java:1089)",
+        *_JAVA_TAIL,
+    ])
+
+
+def connection_refused_traceback(req: Request) -> str:
+    """requests / urllib3 traceback for a call to payments-api while its container is down."""
+    func, line, _, path = _PY_CLIENT.get(req.kind, _PY_CLIENT["checkout"])
+    path = path.format(payment_id=req.payment_id, refund_id=req.refund_id)
+    return "\n".join([
+        "Traceback (most recent call last):",
+        '  File "/usr/local/lib/python3.12/site-packages/urllib3/connection.py", line 198, in _new_conn',
+        "    sock = connection.create_connection(",
+        '  File "/usr/local/lib/python3.12/site-packages/urllib3/util/connection.py", line 85, in create_connection',
+        "    raise err",
+        '  File "/usr/local/lib/python3.12/site-packages/urllib3/util/connection.py", line 73, in create_connection',
+        "    sock.connect(sa)",
+        "ConnectionRefusedError: [Errno 111] Connection refused",
+        "",
+        "The above exception was the direct cause of the following exception:",
+        "",
+        "Traceback (most recent call last):",
+        f'  File "/app/order/payments_client.py", line {line - 3}, in {func}',
+        "    resp = self._session.request(method, url, json=payload, timeout=(2, 35))",
+        '  File "/usr/local/lib/python3.12/site-packages/requests/adapters.py", line 700, in send',
+        "    raise ConnectionError(e, request=request)",
+        "requests.exceptions.ConnectionError: HTTPConnectionPool(host='payments-api', port=8080): Max retries "
+        f"exceeded with url: {path} (Caused by NewConnectionError('<urllib3.connection.HTTPConnection object at "
+        "0x7f3a2c1e04d0>: Failed to establish a new connection: [Errno 111] Connection refused'))",
+    ])
+
+
+def _jvm_life(sim: Any, state: dict[str, Any], n: int, start: datetime) -> dict[str, Any]:
+    # The rollout writes "Started PaymentsApplication" 38.554 s after it begins; a restart 36.554 s after start.
+    up = start + timedelta(seconds=38.554 if n == 0 else 36.554)
+    return {"n": n, "start": start, "up": up, "down": up + timedelta(seconds=sim.rng.uniform(390, 430)),
+            "end": "oomkill", "rolling": n == 0}
+
+
+def _jvm_start(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
+    state.setdefault("lives", [_jvm_life(sim, state, 0, at)])
+    return []
+
+
+def _jvm_heap(sim: Any, state: dict[str, Any], t: datetime) -> tuple[dict[str, Any] | None, float | None]:
+    """The serving container and its heap after GC in percent, or (life, None) when it is not serving."""
+    life, phase = life_at(sim, state, t, _jvm_life)
+    if phase != "up":
+        return life, None
+    x = life_progress(life, t)
+    for x0, x1, p0, p1 in _JVM_HEAP_CURVE:
+        if x <= x1:
+            return life, p0 + (p1 - p0) * (x - x0) / (x1 - x0)
+    return life, _JVM_HEAP_CURVE[-1][3]
+
+
+def _jvm_outage(sim: Any, state: dict[str, Any], t: datetime) -> bool:
+    return life_at(sim, state, t, _jvm_life)[1] in ("booting", "down")
+
+
+def _jvm_payments(call: Call) -> Outcome | None:
+    _, pct = _jvm_heap(call.sim, call.state, call.at)
+    if pct is None or pct < 85:
+        return None
+    rng = call.rng
+    if pct >= 93 and rng.random() < min(0.7, 0.05 + (pct - 93) * 0.1):
+        line = pay_line(call, "ERROR", JVM_OOM_MSG, logger=JVM_DISPATCHER_LOGGER, exc=jvm_oom_stack(call.req.kind))
+        return Outcome(500, rng.randint(900, 4200), [line], "Internal Server Error")
+    out = default_payments(call)  # served, but slowed down by Full GC pauses
+    out.latency_ms += int(rng.uniform(200, 900) + (pct - 85) * 120)
+    out.lines[-1].message = out.lines[-1].message.rsplit(" in ", 1)[0] + f" in {out.latency_ms}ms"
+    return out
+
+
+def _jvm_order(call: Call) -> Outcome | None:
+    req = call.req
+    if not req.spec.calls_payments or not _jvm_outage(call.sim, call.state, call.at):
+        return None
+    lat = call.rng.randint(2, 9)
+    label = _PY_CLIENT.get(req.kind, _PY_CLIENT["checkout"])[2]
+    lines = [order_line(call, "ERROR", f"{label} failed: [Errno 111] Connection refused (host=payments-api)",
+                        logger="order.payments_client", exc=connection_refused_traceback(req)),
+             order_access(call, 503, lat)]
+    return Outcome(503, lat, lines, "Service Unavailable")
+
+
+def _jvm_events(sim: Any, life: dict[str, Any], nxt: dict[str, Any] | None) -> list[tuple[Any, datetime, Callable[[], list[LogLine]]]]:
+    n, down, svc = life["n"], life["down"], "payments-api"
+    pod = sim.host_at(svc, down)
+
+    def probe(at: datetime) -> Callable[[], list[LogLine]]:
+        return lambda: [k8s_event(sim, svc, at, f'Liveness probe failed: Get "http://{pod_ip(pod)}:8080/actuator/'
+                                  'health/liveness": context deadline exceeded (Client.Timeout exceeded while '
+                                  'awaiting headers)', reason="Unhealthy", probe="liveness")]
+    kill_at = down + timedelta(seconds=0.8)
+    out = [(("probe", n, 1), down - timedelta(seconds=23.4), probe(down - timedelta(seconds=23.4))),
+           (("probe", n, 2), down - timedelta(seconds=13.4), probe(down - timedelta(seconds=13.4))),
+           (("kill", n), kill_at, lambda: [oomkilled_event(sim, svc, kill_at, n + 1)])]
+    if nxt is not None:
+        out.append((("start", nxt["n"]), nxt["start"] - timedelta(seconds=2),
+                    lambda: restart_lines(sim, svc, nxt["start"], nxt["n"], "jvm-heap-oom")))
+    return out
+
+
+def _jvm_lifecycle(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
+    return lifecycle_lines(sim, state, at, "payments-api", _jvm_life, _jvm_events)
+
+
+def _jvm_heap_stats(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
+    life, pct = _jvm_heap(sim, state, at)
+    if pct is None:
+        return []
+    rng = sim.rng
+    used = int(JVM_HEAP_MAX_MB * pct / 100)
+    full = state.setdefault("full_gcs", {}).get(life["n"], 0)
+    if pct < 80:
+        gc_ms = rng.randint(90, 420)
+    elif pct < 90:
+        gc_ms = rng.randint(2500, 9000)
+    else:
+        gc_ms = int((25 + (pct - 90) * 6) * 600) + rng.randint(0, 900)
+    lines = [make_line(sim, "payments-api", at, "WARN" if pct >= 85 else "INFO",
+                       f"JVM heap after GC: used={used}MB of max={JVM_HEAP_MAX_MB}MB ({pct:.0f}%), "
+                       f"old_gen={used - rng.randint(40, 70)}MB, gc_time_last_60s={gc_ms}ms, full_gcs={full}",
+                       logger=JVM_MEMORY_LOGGER, thread="jvm-memory-monitor")]
+    if pct >= 90:
+        lines.append(make_line(sim, "payments-api", at + ms(2), "WARN",
+                               f"GC overhead limit exceeded: {gc_ms * 100 // 60000}% of the last 60s spent in GC "
+                               f"(limit 20%), heap after GC {pct:.0f}% of max", logger=JVM_MEMORY_LOGGER,
+                               thread="jvm-memory-monitor"))
+    cache_mb = max(4, used - 310)
+    lines.append(make_line(sim, "payments-api", at + ms(4), "INFO",
+                           f"Idempotency cache stats: entries={cache_mb * 172 + rng.randint(0, 171)}, "
+                           f"approx_mb={cache_mb}, evictions=0, max_entries=unbounded, ttl=none",
+                           logger="com.example.payments.idempotency.IdempotencyStore", thread="cache-stats-1"))
+    return lines
+
+
+def _jvm_gc(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
+    life, pct = _jvm_heap(sim, state, at)
+    if pct is None or pct < 85:
+        return []
+    rng = sim.rng
+    gc_ids = state.setdefault("gc_ids", {})
+    gc_id = gc_ids[life["n"]] = gc_ids.get(life["n"], rng.randint(310, 380)) + rng.randint(4, 30)
+    fulls = state.setdefault("full_gcs", {})
+    fulls[life["n"]] = fulls.get(life["n"], 0) + 1
+    pause = int(700 + (pct - 85) * 230 + rng.uniform(-150, 350))
+    before = min(JVM_HEAP_MAX_MB, int(JVM_HEAP_MAX_MB * (pct + rng.uniform(1.5, 4.0)) / 100))
+    after = int(JVM_HEAP_MAX_MB * pct / 100) - rng.randint(0, 12)
+    return [make_line(sim, "payments-api", at, "WARN", f"GC({gc_id}) Pause Full (G1 Compaction Pause) "
+                      f"{before}M->{after}M({JVM_HEAP_MAX_MB}M) {pause}.{rng.randint(0, 999):03d}ms",
+                      logger="com.example.payments.monitoring.GcEventListener", thread="gc-listener"),
+            make_line(sim, "payments-api", at + ms(3), "WARN", f"GC pause of {pause}ms exceeded threshold of 500ms "
+                      "(collector=G1 Old Generation)", logger="com.example.payments.monitoring.JvmPauseMonitor",
+                      thread="jvm-pause-monitor")]
+
+
+# 15. node-heap-oom -----------------------------------------------------------
+#
+# auth-gateway keeps a session entry per request in a cache with no TTL or size limit; since a mobile-app build
+# stopped reusing sessions, every request adds one. The heap limit (--max-old-space-size=896) sits close to the
+# 1Gi container limit, so a container dies one of two ways: V8 aborts with "Reached heap limit" (exit code 134),
+# or the kernel kills it first (OOMKilled, exit code 137). kubelet restarts it in the same pod with a growing
+# back-off (CrashLoopBackOff); while it is down the ingress answers callers with 502.
+
+NODE_HEAP_LIMIT_MB = 896
+NODE_OOM_MSG = "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+INGRESS_REFUSED_MSG = "connect() failed (111: Connection refused) while connecting to upstream"
+_NODE_NATIVE_STACK = [
+    " 1: 0xca5580 node::Abort() [node]",
+    " 2: 0xb781f9  [node]",
+    " 3: 0xeca4d0 v8::Utils::ReportOOMFailure(v8::internal::Isolate*, char const*, v8::OOMDetails const&) [node]",
+    " 4: 0xeca7b7 v8::internal::V8::FatalProcessOutOfMemory(v8::internal::Isolate*, char const*, "
+    "v8::OOMDetails const&) [node]",
+    " 5: 0x10dc0e5  [node]",
+    " 6: 0x10f3f68 v8::internal::Heap::CollectGarbage(v8::internal::AllocationSpace, "
+    "v8::internal::GarbageCollectionReason, v8::GCCallbackFlags) [node]",
+    " 7: 0x10ca071 v8::internal::HeapAllocator::AllocateRawWithLightRetrySlowPath(int, v8::internal::AllocationType, "
+    "v8::internal::AllocationOrigin, v8::internal::AllocationAlignment) [node]",
+    " 8: 0x10cb205 v8::internal::HeapAllocator::AllocateRawWithRetryOrFailSlowPath(int, v8::internal::AllocationType, "
+    "v8::internal::AllocationOrigin, v8::internal::AllocationAlignment) [node]",
+    " 9: 0x10a7856 v8::internal::Factory::NewFillerObject(int, v8::internal::AllocationAlignment, "
+    "v8::internal::AllocationType, v8::internal::AllocationOrigin) [node]",
+    "10: 0x1503596 v8::internal::Runtime_AllocateInYoungGeneration(int, unsigned long*, v8::internal::Isolate*) [node]",
+    "11: 0x7fcf6e699ef6 ",
+]
+
+
+def _node_life(sim: Any, state: dict[str, Any], n: int, start: datetime) -> dict[str, Any]:
+    rng = sim.rng
+    if n == 0:  # the process was already running when the leak began
+        up, base, uptime_ms = start, 150.0, rng.randint(3_600_000, 18_000_000)
+    else:  # "listening" is written 0.9 s after the restart
+        up, base, uptime_ms = start + timedelta(seconds=0.9), 96.0, 0
+    end = ("v8", "oomkill")[n] if n < 2 else rng.choice(["v8", "oomkill"])
+    return {"n": n, "start": start, "up": up, "down": up + timedelta(seconds=rng.uniform(225, 255)), "end": end,
+            "base_mb": base, "uptime_ms": uptime_ms, "isolate": f"0x{rng.randint(0x4000000, 0x7ffffff):x}"}
+
+
+def _node_start(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
+    state.setdefault("lives", [_node_life(sim, state, 0, at)])
+    return []
+
+
+def _node_outage(sim: Any, state: dict[str, Any], t: datetime) -> bool:
+    return life_at(sim, state, t, _node_life)[1] in ("booting", "down")
+
+
+def _node_heap_mb(life: dict[str, Any], t: datetime) -> float:
+    return life["base_mb"] + (NODE_HEAP_LIMIT_MB - 4 - life["base_mb"]) * life_progress(life, t)
+
+
+def node_oom_stderr(sim: Any, life: dict[str, Any]) -> str:
+    """What V8 writes to stderr when the old space is full (Node.js 20)."""
+    rng = sim.rng
+    t_ms = int((life["down"] - life["start"]).total_seconds() * 1000) + life["uptime_ms"]
+    rows = []
+    for back, mu in ((rng.randint(2300, 3100), 0.14), (0, 0.07)):
+        before = NODE_HEAP_LIMIT_MB - 3.4 + rng.uniform(0, 1.2)
+        total = before + rng.uniform(5, 9)
+        rows.append(f"[1:{life['isolate']}] {t_ms - back:>8} ms: Mark-Compact (reduce) {before:.1f} ({total:.1f}) -> "
+                    f"{before - rng.uniform(0.2, 0.7):.1f} ({total + rng.uniform(0.2, 0.6):.1f}) MB, "
+                    f"{rng.uniform(1100, 1750):.2f} / 0.00 ms  (average mu = {mu + rng.uniform(-0.02, 0.02):.3f}, "
+                    f"current mu = {rng.uniform(0.004, 0.05):.3f}) allocation failure; scavenge might not succeed")
+    return "\n".join(["<--- Last few GCs --->", "", *rows, "", "", "<--- JS stacktrace --->", "", NODE_OOM_MSG,
+                      "----- Native stack trace -----", "", *_NODE_NATIVE_STACK])
+
+
+def _node_events(sim: Any, life: dict[str, Any], nxt: dict[str, Any] | None) -> list[tuple[Any, datetime, Callable[[], list[LogLine]]]]:
+    n, down, svc = life["n"], life["down"], "auth-gateway"
+    pod = sim.host_at(svc, down)
+    out: list[tuple[Any, datetime, Callable[[], list[LogLine]]]] = []
+    if life["end"] == "v8":
+        out.append((("fatal", n), down, lambda: [make_line(sim, svc, down, "FATAL", NODE_OOM_MSG,
+                                                           exc=node_oom_stderr(sim, life),
+                                                           fields={"stream": "stderr", "pid": 1})]))
+        gone = down + timedelta(seconds=1.1)
+        out.append((("exit", n), gone, lambda: [k8s_event(
+            sim, svc, gone, f"Container {svc} in pod {pod} terminated with exit code 134 (Error), restartCount={n + 1}",
+            reason="Error", exit_code=134, restart_count=n + 1, memory_limit=K8S_MEMORY_LIMIT[svc])]))
+    else:
+        gone = down + timedelta(seconds=0.9)
+        out.append((("exit", n), gone, lambda: [oomkilled_event(sim, svc, gone, n + 1)]))
+    if backoff_seconds(n) >= 20:
+        waiting = down + timedelta(seconds=2.2)
+        out.append((("backoff", n), waiting, lambda: [k8s_event(
+            sim, svc, waiting, f"Back-off restarting failed container {svc} in pod {pod}", reason="BackOff",
+            backoff_s=int(backoff_seconds(n)))]))
+    if nxt is not None:
+        out.append((("start", nxt["n"]), nxt["start"] - timedelta(seconds=2),
+                    lambda: restart_lines(sim, svc, nxt["start"], nxt["n"], "node-heap-oom")))
+    return out
+
+
+def _node_lifecycle(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
+    return lifecycle_lines(sim, state, at, "auth-gateway", _node_life, _node_events)
+
+
+def _node_memory(sim: Any, at: datetime, state: dict[str, Any]) -> list[LogLine]:
+    life, phase = life_at(sim, state, at, _node_life)
+    if phase != "up":
+        return []
+    rng = sim.rng
+    x = life_progress(life, at)
+    used = _node_heap_mb(life, at)
+    heap_total = min(NODE_HEAP_LIMIT_MB + 8, used + rng.uniform(12, 38))
+    external = 38 + 80 * x + rng.uniform(0, 9)
+    pct = 100 * used / NODE_HEAP_LIMIT_MB
+    fields = {"rss_mb": int(heap_total + external + 64), "heap_used_mb": int(used), "heap_total_mb": int(heap_total),
+              "heap_limit_mb": NODE_HEAP_LIMIT_MB, "external_mb": int(external),
+              "session_cache_entries": int((used - life["base_mb"]) * 410) + rng.randint(0, 400)}
+    if pct >= 85:
+        return [make_line(sim, "auth-gateway", at, "WARN", "heap usage above 85% of limit", fields=fields)]
+    return [make_line(sim, "auth-gateway", at, "INFO", "process memory", fields=fields)]
+
+
+def _node_gateway(call: Call) -> list[LogLine] | None:
+    if not _node_outage(call.sim, call.state, call.at):
+        return None
+    req = call.req
+    return [make_line(call.sim, "auth-gateway", call.at, "ERROR", INGRESS_REFUSED_MSG, req=req,
+                      fields={"component": "ingress", "method": req.spec.method, "route": req.spec.gw_route,
+                              "status": 502, "latency_ms": call.rng.randint(1, 4),
+                              "upstream": "auth-gateway.identity.svc:8443", "ip": req.ip})]
 
 
 # -- registry -------------------------------------------------------------------
@@ -1408,17 +1900,23 @@ SCENARIOS: dict[str, Scenario] = {s.id: s for s in [
         id="memory-pressure", name="order-service workers hit the memory limit", service="order-service",
         category="Resource",
         description="An unbounded order-export cache grows until gunicorn workers exceed the 512 MB limit and are "
-                    "recycled; exports fail with MemoryError and in-flight requests are reset.",
-        kb_ids=["KB-0262"], incident_ids=["INC-10259"],
+                    "recycled; exports fail with MemoryError and in-flight requests are reset. When the cache is "
+                    "large, the workers together pass the 2Gi container limit: Kubernetes OOMKills the container "
+                    "(exit code 137) and restarts it in the same pod, and the gateway's connections are refused "
+                    "until gunicorn is listening again.",
+        kb_ids=["KB-0262", "KB-0263", "RB-020"], incident_ids=["INC-10259", "INC-10194"],
         signatures=["exceeded memory limit", "limit=512MB), restarting", "Unhandled MemoryError in",
-                    "upstream order-service connection reset (ECONNRESET)"],
+                    "upstream order-service connection reset (ECONNRESET)", "was OOMKilled (exit code 137)",
+                    "Container order-service in pod order-service-"],
         templates=[("order-service", "WARN", "Worker <NUM> exceeded memory limit (rss=<NUM>MB, limit=<NUM>MB), "
-                    "restarting"), ("order-service", "ERROR", "Unhandled MemoryError in <*> <*>")],
-        kinds=("order_export", "order_get", "checkout"), rate=1.0, ramp_seconds=10, order=_memory_order,
+                    "restarting"), ("order-service", "ERROR", "Unhandled MemoryError in <*> <*>"),
+                   ("order-service", "WARN", "Container order-service in pod <*> was OOMKilled (exit code <NUM>), "
+                    "restartCount=<NUM>")],
+        kinds=MEMORY_KINDS + ("payment_status", "refund_get"), rate=1.0, ramp_seconds=10, order=_memory_order,
         background=[Background("worker-restart", 60, _worker_restart, first=20),
                     Background("worker-memory-high", 30, _worker_memory_high, jitter=3, poisson=False, first=5),
                     Background("export-burst", 12, _export_request)],
-        default_duration_minutes=30,
+        default_duration_minutes=30, outage=_memory_outage,
     ),
     Scenario(
         id="disk-full", name="auth-gateway log volume full", service="auth-gateway", category="Resource",
@@ -1483,6 +1981,63 @@ SCENARIOS: dict[str, Scenario] = {s.id: s for s in [
                    ("auth-gateway", "ERROR", "Too many failed logins from <IP>, blocking for <NUM>s")],
         background=[Background("stuffing-attempt", 3.5, _stuffing_attempt, first=1),
                     Background("stuffing-block", 45, _stuffing_block, first=20)],
+        default_duration_minutes=30,
+    ),
+    Scenario(
+        id="jvm-heap-oom", name="payments-api 2.3.2 runs out of heap and is OOMKilled", service="payments-api",
+        category="Resource",
+        description="Release 2.3.2 keeps every idempotency key and its response in an in-memory map with no size "
+                    "limit or TTL. Heap after GC climbs for about seven minutes, G1 Full GC pauses take seconds, "
+                    "then requests fail with java.lang.OutOfMemoryError: Java heap space (500, seen as 502 at the "
+                    "gateway) and Kubernetes OOMKills the container (exit code 137). It restarts in the same pod, "
+                    "Spring Boot starts again and the cycle repeats (restartCount 1, 2, 3 ...); callers get "
+                    "connection refused while it restarts.",
+        trigger="deploy", target_version="2.3.2",
+        kb_ids=["KB-0206", "KB-0263", "RB-020"], incident_ids=["INC-10104", "INC-10248"],
+        signatures=["Handler dispatch failed: java.lang.OutOfMemoryError: Java heap space",
+                    "java.lang.OutOfMemoryError: Java heap space", "Pause Full (G1 Compaction Pause)",
+                    "GC overhead limit exceeded", "max_entries=unbounded", "Liveness probe failed",
+                    "was OOMKilled (exit code 137)", "Starting PaymentsApplication v2.3.2",
+                    "Payment call failed: 500 Internal Server Error",
+                    "Payment call failed: [Errno 111] Connection refused (host=payments-api)",
+                    "upstream order-service returned 502", "upstream order-service returned 503"],
+        templates=[("payments-api", "ERROR", JVM_OOM_MSG),
+                   ("payments-api", "WARN", "GC(<NUM>) Pause Full (G1 Compaction Pause) <*> <NUM>ms"),
+                   ("payments-api", "WARN", "GC overhead limit exceeded: <NUM>% of the last <NUM>s spent in GC "
+                    "(limit <NUM>%), heap after GC <NUM>% of max"),
+                   ("payments-api", "WARN", "Container payments-api in pod <*> was OOMKilled (exit code <NUM>), "
+                    "restartCount=<NUM>"),
+                   ("order-service", "ERROR", "Payment call failed: [Errno <NUM>] Connection refused "
+                    "(host=payments-api)")],
+        kinds=("checkout", "payment_status", "refund_get"), rate=1.0, order=_jvm_order, payments=_jvm_payments,
+        on_start=_jvm_start, outage=_jvm_outage,
+        background=[Background("jvm-lifecycle", LIFECYCLE_TICK, _jvm_lifecycle, poisson=False, first=0.5),
+                    Background("jvm-heap-stats", 60, _jvm_heap_stats, jitter=2, poisson=False, first=50),
+                    Background("jvm-gc", 18, _jvm_gc, first=45)],
+    ),
+    Scenario(
+        id="node-heap-oom", name="auth-gateway runs out of JavaScript heap", service="auth-gateway",
+        category="Resource",
+        description="The gateway's session cache has no TTL or size limit, and since a mobile-app build stopped "
+                    "reusing sessions every request adds an entry. In about four minutes the heap reaches "
+                    "--max-old-space-size and V8 aborts with \"FATAL ERROR: Reached heap limit Allocation failed - "
+                    "JavaScript heap out of memory\" (exit code 134); the heap limit is so close to the 1Gi "
+                    "container limit that some crashes are OOMKilled (exit code 137) instead. The pod restarts "
+                    "with a growing back-off (CrashLoopBackOff) and callers get 502 from the ingress while it is "
+                    "down.",
+        kb_ids=["KB-0264", "KB-0263", "RB-020"], incident_ids=["INC-10316"],
+        signatures=[NODE_OOM_MSG, "JavaScript heap out of memory", "<--- Last few GCs --->", "Mark-Compact (reduce)",
+                    "<--- JS stacktrace --->", "heap usage above 85% of limit",
+                    "terminated with exit code 134 (Error)", "was OOMKilled (exit code 137)",
+                    "connect() failed (111: Connection refused) while connecting to upstream"],
+        templates=[("auth-gateway", "FATAL", NODE_OOM_MSG),
+                   ("auth-gateway", "WARN", "heap usage above <NUM>% of limit"),
+                   ("auth-gateway", "WARN", "Container auth-gateway in pod <*> was OOMKilled (exit code <NUM>), "
+                    "restartCount=<NUM>"),
+                   ("auth-gateway", "WARN", "Back-off restarting failed container auth-gateway in pod <*>")],
+        kinds=tuple(KINDS), rate=1.0, gateway_pre=_node_gateway, on_start=_node_start, outage=_node_outage,
+        background=[Background("node-lifecycle", LIFECYCLE_TICK, _node_lifecycle, poisson=False, first=0.5),
+                    Background("node-memory", 30, _node_memory, jitter=2, poisson=False, first=10)],
         default_duration_minutes=30,
     ),
 ]}

@@ -8,6 +8,7 @@ queues new clusters for the root-cause agent.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import math
@@ -646,17 +647,29 @@ class Engine:
             cands = [h for h in hops if h["_depth"] >= 0]
             earliest = min(h["_first_ts"] for h in cands)
             first = max((h for h in cands if h["_first_ts"] <= earliest + 2), key=lambda h: (h["_depth"], -h["_first_ts"]))
+            early = []
             for h in hops:
                 h["relation"] = "origin" if h is first else h["relation"]
+                h["offset_s"] = round(h["_first_ts"] - first["_first_ts"], 1)
+                if h is not first and h["offset_s"] < -1:
+                    # a caller (or a callee within the 2 s tie) that logged before the origin
+                    early.append(h["service"])
+                    h["timing_note"] = (
+                        f"Logged its first error {abs(h['offset_s']):.0f} s before {first['service']}. Callers often "
+                        f"log a timeout or retry before the failing dependency logs anything, and host clocks can "
+                        f"differ; the dependency map, not the clock, puts the origin at {first['service']}.")
             hops.sort(key=lambda h: (h is not first, h["_depth"] < 0, h["_first_ts"]))  # origin, callees, callers
             for h in hops:
                 h.pop("_first_ts", None)
                 h.pop("_depth", None)
+            note = ("No shared trace ids. Linked by the service dependency map (CMDB) and error bursts that started "
+                    "within minutes of each other: probable, not proven.")
+            if early:
+                note += (f" {', '.join(early)} logged errors slightly before {first['service']}: a caller usually "
+                         f"reports the timeout first, so the earliest log is not always the origin.")
             return Correlation(origin=first["service"], hops=hops, traces=0,
                                platforms=sorted({h["source_type"] for h in hops if h["source_type"]}),
-                               method="time+dependency",
-                               note="No shared trace ids. Linked by the service dependency map (CMDB) and error bursts "
-                                    "that started within minutes of each other: probable, not proven.")
+                               method="time+dependency", note=note)
         for h in timed:
             h.pop("_first_ts", None)
             h.pop("_depth", None)
@@ -705,7 +718,9 @@ class Engine:
                                                       "source_type": r["source_type"], "source": r["source"],
                                                       "clusters": Counter(), "evidence": []})
             s["errors"] += 1
-            s["first_error"] = s["first_error"] or f"{from_epoch(r['ts']):%H:%M:%S}"
+            if s["first_error"] is None:
+                s["first_error"] = f"{from_epoch(r['ts']):%H:%M:%S}"
+                s["first_error_at"] = from_epoch(r["ts"]).isoformat()
             if r["cluster_id"]:
                 s["clusters"][r["cluster_id"]] += 1
             if len(s["evidence"]) < 3:
@@ -775,6 +790,7 @@ class Engine:
                                 "ORDER BY ts LIMIT 3", (c["cluster_id"], self._burst_start(c)))
         first = rows[0] if rows else {"ts": c["first_seen"], "source": "", "source_type": ""}
         return {"service": c["service"], "errors": int(c.get("count") or 0), "first_error": f"{from_epoch(first['ts']):%H:%M:%S}",
+                "first_error_at": from_epoch(first["ts"]).isoformat(),
                 "source_type": first.get("source_type") or "", "source": first.get("source") or "",
                 "top_cluster": c["cluster_id"], "clusters": {c["cluster_id"]: int(c.get("count") or 0)},
                 "evidence": [f"log:{r['id']}" for r in rows], "link": "time+dependency", "relation": "this service",
@@ -823,6 +839,7 @@ class Engine:
             top = max(bursting, key=bursting.get)
             hops.append({"service": svc, "errors": sum(bursting.values()),
                          "first_error": f"{from_epoch(rows[0]['ts']):%H:%M:%S}",
+                         "first_error_at": from_epoch(rows[0]["ts"]).isoformat(),
                          "source_type": rows[0]["source_type"] or "", "source": rows[0]["source"] or "",
                          "top_cluster": top, "clusters": dict(Counter(bursting).most_common(5)),
                          "evidence": [f"log:{r['id']}" for r in rows], "link": "time+dependency",
@@ -1049,7 +1066,26 @@ class Engine:
     # ------------------------------------------------------------------
 
     def analyze_text(self, text: str, filename: str = "upload.log", service: str | None = None,
-                     generate: int = 5) -> dict[str, Any]:
+                     generate: int = 5, force: bool = False) -> dict[str, Any]:
+        """Analyze an uploaded log. The same content uploaded again is not ingested twice (counts would double);
+        the earlier result comes back marked ``duplicate``. ``force`` analyzes it again anyway."""
+        digest = hashlib.sha256(f"{service or ''}\0{text}".encode("utf-8", "replace")).hexdigest()
+        if not force:
+            prev = self.store.one("SELECT ts, filename, result FROM uploads WHERE hash = ?", (digest,))
+            if prev:
+                out = json.loads(prev["result"])
+                out.update({"duplicate": True, "filename": filename, "note":
+                            f"This content was already analyzed (as {prev['filename']} at "
+                            f"{from_epoch(prev['ts']):%H:%M:%S} UTC), so nothing was added twice. Upload with "
+                            f"force to analyze it again."})
+                return out
+        out = self._analyze_text(text, filename, service, generate)
+        self.store.execute("INSERT OR REPLACE INTO uploads(hash, ts, filename, result) VALUES (?,?,?,?)",
+                           (digest, time.time(), filename, json.dumps(out, default=str)))
+        out["duplicate"] = False
+        return out
+
+    def _analyze_text(self, text: str, filename: str, service: str | None, generate: int) -> dict[str, Any]:
         t0 = time.perf_counter()
         lines = text.splitlines()
         fmt = detect_format(lines)

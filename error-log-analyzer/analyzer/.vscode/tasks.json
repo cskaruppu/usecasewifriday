@@ -24,6 +24,7 @@
       "command": ".\\.venv\\Scripts\\python.exe -m error_log_analyzer configure-llm --ollama-model ${input:ollamaModel}",
       "problemMatcher": []
     },
+    { "label": "Check GenAI Lab gateway (and apply)", "type": "shell", "command": ".\\.venv\\Scripts\\python.exe -m error_log_analyzer check-gateway --fix", "problemMatcher": [], "presentation": { "focus": true } },
     { "label": "Check connections", "type": "shell", "command": ".\\.venv\\Scripts\\python.exe -m error_log_analyzer check", "problemMatcher": [] },
     { "label": "Start demo (sample data)", "type": "shell", "command": ".\\deploy\\local\\start-demo.ps1 -Mode sample -SkipInstall", "isBackground": true, "problemMatcher": [] },
     { "label": "Start demo (live log generator)", "type": "shell", "command": ".\\deploy\\local\\start-demo.ps1 -Mode live -SkipInstall", "isBackground": true, "problemMatcher": [] }

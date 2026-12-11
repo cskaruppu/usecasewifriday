@@ -131,6 +131,15 @@ def register_integration_routes(app: FastAPI, *, eng: Callable[..., Any], audit:
                                           "tier": body.tier or 0, "ok": out.get("ok")})
         return out
 
+    @app.post("/settings/llm/gateway-check")
+    def llm_gateway_check(request: Request, fix: bool = False, model: str | None = None,
+                          user: User = Depends(require("admin"))) -> dict[str, Any]:
+        from error_log_analyzer.ops.gateway_check import gateway_check
+
+        out = gateway_check(model=model, fix=fix, engine=eng(request) if fix else None)
+        audit(request, user, "llm_gateway_check", {"ok": out["ok"], "model": out["model"], "fix": fix})
+        return out
+
     @app.put("/settings/llm")
     def llm_put(body: LLMBody, request: Request, user: User = Depends(require("admin"))) -> dict[str, Any]:
         try:

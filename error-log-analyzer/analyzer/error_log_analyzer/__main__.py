@@ -310,6 +310,11 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("mcp", help="run the MCP server (stdio) for AI assistants")
     p = sub.add_parser("check", help="test sources, knowledge providers and the LLM")
     p.add_argument("--config")
+    p = sub.add_parser("check-gateway", help="automated check of the GenAI Lab LiteLLM gateway (key, TLS, "
+                                             "API path, allowed models, test question)")
+    p.add_argument("--fix", action="store_true", help="save the working address, model and TLS mode")
+    p.add_argument("--model", help="model to try first (default: ELA_GENAILAB_MODEL or the built-in one)")
+    p.add_argument("--base", help="gateway address (default https://genailab.tcs.in)")
     p = sub.add_parser("configure-llm", help="save the model chain (gateway, Claude, local Ollama) for every mode")
     p.add_argument("--config", help="config whose integrations file to write (default: the sample config)")
     p.add_argument("--order", default="genailab,claude,ollama",
@@ -374,6 +379,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "check":
         return cmd_check(args.config)
+    if args.cmd == "check-gateway":
+        from error_log_analyzer.ops.gateway_check import gateway_check, print_report
+
+        res = gateway_check(model=args.model, api_base=args.base, fix=args.fix)
+        print_report(res)
+        if res["ok"] and not args.fix:
+            print("Run again with --fix to save these settings.")
+        return 0 if res["ok"] else 1
     if args.cmd == "configure-llm":
         return cmd_configure_llm(args)
     if args.cmd == "set-password":

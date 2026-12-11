@@ -247,6 +247,26 @@ with tab_ai:
         if llm.get("last_error"):
             notice("critical", "error", f'<b>Last model error.</b> {esc(llm["last_error"])}')
 
+        with st.container(border=True):
+            st.markdown("**Automated GenAI Lab gateway check** · key, secure connection, API address, models this "
+                        "key may use, one test question")
+            g1, g2, _ = st.columns([1, 1, 2])
+            run = g1.button("Run check", icon=":material/fact_check:", width="stretch", key="gw_check")
+            fix = g2.button("Check and apply", icon=":material/auto_fix_high:", type="primary", width="stretch",
+                            key="gw_fix", help="Uses the working address, model and TLS mode right away and saves "
+                                               "them for the next start")
+            if run or fix:
+                with st.spinner("Checking the gateway…"):
+                    res = client.post("/settings/llm/gateway-check", fix=bool(fix))
+                for s in res.get("steps", []):
+                    icon = "check_circle" if s["ok"] else "error" if s["ok"] is False else "info"
+                    st.html(f'<div style="margin:2px 0"><span class="material-symbols-rounded" style="vertical-align:'
+                            f'middle;font-size:18px;color:{"#1f8a4c" if s["ok"] else "#c0392b"}">{icon}</span> '
+                            f'<b>{s["step"]}. {esc(s["title"])}</b> · {esc(s["detail"])}</div>')
+                notice("good" if res.get("ok") else "critical", "check_circle" if res.get("ok") else "error",
+                       "<b>The gateway works.</b>" + (" Applied: the app now uses it." if fix and res.get("ok") else "")
+                       if res.get("ok") else "<b>Not working yet.</b> See the first red step.")
+
         def tier_form(cfg: dict[str, Any], prefix: str) -> dict[str, Any]:
             prov_keys = list(providers)
             prov = st.selectbox("Provider", prov_keys, index=prov_keys.index(cfg.get("provider")) if cfg.get("provider")

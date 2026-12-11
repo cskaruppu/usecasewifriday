@@ -205,7 +205,10 @@ def apply_genailab(settings: Settings) -> None:
     if not key or (env_value("ELA_GENAILAB_OFF") or "").strip() in ("1", "true", "yes"):
         return
     model = (env_value("ELA_GENAILAB_MODEL") or "").strip() or GENAILAB["model"]
-    settings.llm = LLMConfig(**{**GENAILAB, "model": model, "api_key": key})
+    base = (env_value("ELA_GENAILAB_BASE") or "").strip() or GENAILAB["api_base"]
+    tls = {"verify": {"verify_tls": True}, "system": {"verify_tls": True, "ca_bundle": "system"}}.get(
+        (env_value("ELA_GENAILAB_TLS") or "").strip(), {})  # set by check-gateway --fix; default: not verified
+    settings.llm = LLMConfig(**{**GENAILAB, **tls, "model": model, "api_base": base, "api_key": key})
     claude_key = (env_value("ANTHROPIC_API_KEY") or "").strip()
     settings.llm_fallbacks = [LLMConfig(**{**OPUS_FALLBACK, "api_key": claude_key})] if claude_key else []
 

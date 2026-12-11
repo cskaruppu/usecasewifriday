@@ -45,7 +45,7 @@ DENIED_COMMANDS = frozenset({
     "sendemail", "sendalert",                                                    # notifications / alert actions
     "run", "script", "runshellscript",                                           # run scripts
     "map",               # runs arbitrary searches per result, including saved searches with side effects
-    "savedsearch",       # runs a saved search whose SPL (and alert actions) LogSage cannot vet
+    "savedsearch",       # runs a saved search whose SPL (and alert actions) cannot be vetted
     "dump",              # writes result files on the search head
     "dbxoutput",         # DB Connect writes to databases
     "snowincident", "snowevent", "snowalert",                                    # ServiceNow add-on writes
@@ -73,16 +73,16 @@ def validate_spl(spl: str, extra_denied: tuple[str, ...] | set[str] = ()) -> Non
     for m in _COMMAND_RE.finditer(spl):
         cmd = m.group(1).lower()
         if cmd in denied or cmd.startswith(DENIED_PREFIXES):
-            raise ConnectorError(f"native SPL refused: '{cmd}' writes or has side effects (LogSage is read-only)")
+            raise ConnectorError(f"native SPL refused: '{cmd}' writes or has side effects (the analyzer is read-only)")
     for m in _REST_RE.finditer(spl):
         method = _REST_METHOD_RE.search(m.group(1))
         if method and method.group(1).lower() != "get":
             raise ConnectorError(f"native SPL refused: 'rest' with method={method.group(1)} (only GET is allowed)")
     if "`" in spl:
-        raise ConnectorError("native SPL refused: macros (`...`) can expand to commands LogSage cannot vet")
+        raise ConnectorError("native SPL refused: macros (`...`) can expand to commands that cannot be vetted")
     if _TIME_MOD_RE.search(spl):
         raise ConnectorError("native SPL refused: do not set earliest/latest in the query; "
-                             "LogSage applies the selected time window")
+                             "the analyzer applies the selected time window")
 
 
 def spl_quote(value: str) -> str:

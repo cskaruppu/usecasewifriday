@@ -1,18 +1,44 @@
-# LogSage – AI-driven application error log analyzer and resolution guide
+# TCS AI-Driven Application Error Log Analyzer
 
-LogSage (working name) is a read-only AI copilot for application and IT operations teams. It turns raw error logs into a classified issue, a probable root cause and a cited resolution guide, each with a confidence score. Engineers upload a file or stream from Splunk, ELK or Loki; LogSage triages, explains and recommends, but never runs a fix.
+A read-only AI copilot for application and IT operations teams. It turns raw error logs into a classified issue, a probable root cause and a cited resolution guide, each with a confidence score. It reads logs from Splunk, Elasticsearch / OpenSearch (ELK), Grafana Loki, ServiceNow, log files, any JSON HTTP API or any MCP server. It triages, explains and recommends, but never runs a fix.
 
-**Stack:** LLM · RAG · LangChain + LangGraph · MCP tools · Streamlit / NiceGUI, with Drain3, Presidio, FastAPI, Qdrant/pgvector, LiteLLM + vLLM, Keycloak, Langfuse and OpenShift AI as recommended additions.
+**The platform is built and runs on a Windows laptop**: [analyzer/](analyzer/) holds the code, and [Running it on Windows](docs/local-windows-setup.md) gives the setup steps and the sample-data and real-time demos.
+
+![Live triage board](docs/images/screenshots/01-triage.png)
+
+## What it does
+
+| Capability | What you see |
+| --- | --- |
+| Live triage | Error templates ranked by severity, frequency, novelty and application criticality, with error rates per application and deploy markers |
+| Resolution guide | Probable root cause, hypotheses with evidence lines, diagnostic steps before change steps, cited runbooks and past incidents, and a confidence score with its four signals |
+| Cross-platform blast radius | Trace ids followed across Splunk, Elastic, Loki and files to show where a failure started and what it reached |
+| Release guard | Deployments detected from version changes in the logs, error rate before and after, templates new in the release, the rollback runbook |
+| Ask the logs | Plain-language questions, answered with every query shown, including native SPL, Elasticsearch DSL and LogQL |
+| Prompt-injection shield | Log lines that address AI tools are flagged and always passed to a model as untrusted data |
+| Evidence mode | Cited guides with no LLM: offline and repeatable. Any LiteLLM model (Ollama, Azure OpenAI, OpenAI, Anthropic) improves them when configured |
+| Learning | A category correction is learned at once and applied to similar templates; accepted guides become KB drafts |
+| MCP server | Claude Desktop, VS Code or Copilot can use the analyzer as a tool, under the same roles and audit log |
+
+| Screen | Screenshot |
+| --- | --- |
+| Resolution guide | [02-guide.png](docs/images/screenshots/02-guide.png) |
+| Release guard | [03-release-guard.png](docs/images/screenshots/03-release-guard.png) |
+| Ask the logs | [04-ask.png](docs/images/screenshots/04-ask.png) |
+| Upload and analyze | [05-upload.png](docs/images/screenshots/05-upload.png) |
+| Insights | [06-insights.png](docs/images/screenshots/06-insights.png) |
+| Knowledge | [07-knowledge.png](docs/images/screenshots/07-knowledge.png) |
+| Sources and audit | [08-sources.png](docs/images/screenshots/08-sources.png) |
 
 ## Solution architecture
 
-![LogSage solution architecture](docs/images/architecture.png)
+![Error Log Analyzer solution architecture](docs/images/architecture.png)
 
 Read it bottom up: client platforms feed the MCP layer, and the pipeline masks and clusters events before any model call. The LangGraph agent is the one component that both reasons and calls tools, through a per-role allowlist.
 
 ## End-to-end workflow
 
-![LogSage analysis workflow](docs/images/workflow.png)
+![Error Log Analyzer analysis workflow](docs/images/workflow.png)
 
 Known templates reuse a cached guide, so the LLM runs only for new patterns. Guides scoring below 0.5 escalate with a developer note, and every rating flows back into the cache, reranker and KB.
 
@@ -29,31 +55,17 @@ Known templates reuse a cached guide, so the LLM runs only for new patterns. Gui
 | 7 | Knowledge manager | KB gap analysis | Production |
 | 8 | Service delivery manager | SLA and quality view | Production |
 
-## UI mockup
-
-A clickable Streamlit prototype with synthetic sample data. It runs on a Windows laptop: see [ui_mockup](ui_mockup/) and [Running LogSage locally on Windows](docs/local-windows-setup.md).
-
-![Live triage board](docs/images/mockups/01-live-triage.png)
-
-| Screen | Screenshot |
-| --- | --- |
-| Live triage board | [01-live-triage.png](docs/images/mockups/01-live-triage.png) |
-| Upload and analyze | [02-upload-and-analyze.png](docs/images/mockups/02-upload-and-analyze.png) |
-| Resolution guide, high confidence | [03-resolution-guide-high.png](docs/images/mockups/03-resolution-guide-high.png) |
-| Resolution guide, low confidence and escalated | [04-resolution-guide-escalated.png](docs/images/mockups/04-resolution-guide-escalated.png) |
-| Ask the logs | [05-ask-the-logs.png](docs/images/mockups/05-ask-the-logs.png) |
-| Insights | [06-insights.png](docs/images/mockups/06-insights.png) |
-
 ## Documents
 
+- [Platform README](analyzer/README.md): quick start, demo script, connectors, roles, MCP set-up, tests and limits
+- [Running it on Windows](docs/local-windows-setup.md): hardware, the three demo modes, Docker platforms, optional LLM, connecting your own platforms, troubleshooting
 - [Full solution design (Markdown)](docs/solution-design.md): capability mapping, tech stack, AI pipeline, confidence scoring, MCP tool catalog, UI screens, security and RBAC, evaluation metrics, demo script and build plan
 - [Solution design (PDF)](docs/TCS-Error-Log-Analyzer-solution-design.pdf)
 - [Solution design (Word)](docs/TCS-Error-Log-Analyzer-solution-design.docx)
-- [Running LogSage locally on Windows](docs/local-windows-setup.md): hardware, laptop substitutes for each component, setup steps and a demo-day checklist
 
 ## Constraints honoured
 
 - Read-only access to client log data; no automated remediation
-- PII and secrets masked before any LLM call
-- Basic authentication and role-based access control
-- Synthetic or anonymized data for development
+- PII and secrets masked before anything is stored or sent to an LLM
+- Sign-in with five roles and an audit log of every query, guide and rating
+- Synthetic data only in this repository

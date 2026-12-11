@@ -269,7 +269,7 @@ Requests fail with `Connection is not available`.
 The pool is too small for the load.
 
 ## Diagnostic steps
-1. Check pool metrics.
+1. Check `HikariPool-1 - Pool stats` lines.
 2. Look for long transactions
    that hold connections.
 

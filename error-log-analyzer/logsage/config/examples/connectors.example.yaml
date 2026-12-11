@@ -1,0 +1,291 @@
+# TCS AI-Driven Application Error Log Analyzer - connector examples
+#
+# One documented entry for every connector type. Copy the entries you need into your config's
+# `sources:` (log sources) and `knowledge:` (KB / incidents / CMDB / changes) lists.
+#
+# Everything is READ-ONLY: connectors only search and read (GET, or POST to search endpoints such as
+# Splunk search export or Elasticsearch _search). Nothing is written, changed or deleted in the source.
+#
+# Secrets never live in this file: write ${ENV_VAR} (or ${ENV_VAR:-default}) and set the variable in
+# the environment. Secrets are masked in the UI, in logs and in error messages.
+#
+# Options every log source understands:
+#   name                 unique name shown in the UI (default: the type)
+#   enabled              true/false (default true)
+#   max_rows             hard cap on events per query/poll (default 5000)
+#   max_window_hours     hard cap on the time window of one query (default 24)
+#   timeout_seconds      HTTP / MCP timeout (default 30)
+#   levels               levels to poll, e.g. [WARN, ERROR, FATAL] (default: all)
+#   services             default service filter (default: all)
+#   env                  environment label stamped on events that carry none
+# HTTP-based sources also take:
+#   verify_tls           verify the server certificate (default true; false only for lab instances)
+#   ca_bundle            path to a PEM bundle for private CAs
+#   client_cert / client_key   mutual TLS
+#   proxy                explicit proxy URL (by default HTTPS_PROXY / NO_PROXY are honoured; trust_env: false to ignore)
+
+sources:
+
+  # ---------------------------------------------------------------------------
+  # Files: upload / batch analysis and live tailing
+  # ---------------------------------------------------------------------------
+  - name: local-files
+    type: file
+    path: data/logs                # a file, a glob (C:/logs/**/*.log) or a directory (*.log, *.txt, *.json, *.jsonl, *.gz)
+    format: auto                   # auto | json | logfmt | syslog | text | plain
+    service: null                  # default service when a line names none (else derived from the file name)
+    levels: [WARN, ERROR, FATAL]   # only these levels are polled
+    from_start: false              # first poll: read the whole file (true) or only the lookback window (false)
+    idle_flush_seconds: 2          # hold the last record this long so late stack-trace lines stay attached
+    encoding: utf-8                # utf-8, latin-1, cp1252 (any ASCII-compatible encoding)
+    recursive: false               # walk sub-directories when path is a directory
+
+  # ---------------------------------------------------------------------------
+  # Splunk (Enterprise / Cloud) - REST search export on the management port
+  # ---------------------------------------------------------------------------
+  - name: splunk-prod
+    type: splunk
+    url: https://splunk.example.com:8089
+    token: ${SPLUNK_TOKEN}         # Authorization: Bearer <token> (a token for a role with only search capability)
+    # username: ${SPLUNK_USERNAME} # or basic auth
+    # password: ${SPLUNK_PASSWORD}
+    index: [app_logs]              # one index or a list
+    sourcetypes: []                # optional sourcetype filter
+    service_field: service         # field that holds the service name
+    # level_field: log_level       # optional: filter on this field instead of level words
+    verify_tls: true
+    allow_native: true             # native SPL from "Ask the logs": deny-listed (collect, outputlookup, delete,
+                                   # sendemail, map, ... are refused), no macros, no earliest/latest, always "| head N"
+    extra_denied_commands: []      # add custom write commands from your apps
+    levels: [WARN, ERROR, FATAL]
+
+  # ---------------------------------------------------------------------------
+  # Elasticsearch / ELK (8.x) - POST /<index>/_search
+  # ---------------------------------------------------------------------------
+  - name: elk-prod
+    type: elasticsearch
+    url: https://elastic.example.com:9200
+    index: logs-*                  # index, alias, data stream or pattern
+    api_key: ${ES_API_KEY}         # Authorization: ApiKey <base64 id:key> (read privilege on the index only)
+    # username: ${ES_USERNAME}     # or basic auth
+    # password: ${ES_PASSWORD}
+    verify_tls: true
+    # ca_bundle: config/certs/elastic-ca.pem
+    timestamp_field: "@timestamp"  # ECS defaults; change for custom mappings
+    level_field: log.level
+    service_field: service.name
+    message_field: message
+    trace_field: trace.id
+    allow_native: true             # native = JSON query object, e.g. {"match": {"message": "timeout"}}; scripts are refused
+
+  # OpenSearch uses the same connector and options.
+  - name: opensearch-prod
+    type: opensearch
+    enabled: false
+    url: https://opensearch.example.com:9200
+    index: app-logs-*
+    username: ${OPENSEARCH_USERNAME}
+    password: ${OPENSEARCH_PASSWORD}
+
+  # ---------------------------------------------------------------------------
+  # Grafana Loki (3.x) - GET /loki/api/v1/query_range (LogQL)
+  # ---------------------------------------------------------------------------
+  - name: loki-prod
+    type: loki
+    url: http://loki.example.com:3100
+    # Grafana Cloud: username = instance id, password = access-policy token with logs:read
+    username: ${LOKI_USERNAME:-}
+    password: ${LOKI_PASSWORD:-}
+    # token: ${LOKI_TOKEN}         # or a bearer token (e.g. behind an auth proxy)
+    tenant: ${LOKI_TENANT:-}       # X-Scope-OrgID for multi-tenant Loki (empty = none)
+    service_label: service_name    # stream label holding the service
+    selector: '{namespace="prod"}' # optional base stream selector
+    page_size: 5000                # Loki's max_entries_limit_per_query (default 5000)
+
+  # ---------------------------------------------------------------------------
+  # ServiceNow Event Management events as a log source (Table API, GET only)
+  # ---------------------------------------------------------------------------
+  - name: servicenow-events
+    type: servicenow
+    enabled: false
+    instance: https://dev12345.service-now.com   # or just "dev12345"
+    username: ${SN_USERNAME}       # an integration user with read access (e.g. evt_mgmt_user / itil)
+    password: ${SN_PASSWORD}
+    # token: ${SN_TOKEN}           # or an OAuth bearer token
+    table: em_event                # or em_alert
+    timezone: UTC                  # the time zone of the integration user's profile (dates come back in it)
+
+  # ---------------------------------------------------------------------------
+  # Generic REST/JSON source: tools without a dedicated connector
+  # (UNTESTED against the live services below: verify field names with one real response first)
+  # ---------------------------------------------------------------------------
+
+  # Datadog Logs API v2 (UNTESTED against live Datadog). Needs an API key and an application key with logs_read_data.
+  - name: datadog
+    type: http
+    enabled: false
+    product: Datadog               # used in error messages
+    method: POST                   # POST to the search endpoint is read-only
+    url: https://api.datadoghq.com/api/v2/logs/events/search   # EU: https://api.datadoghq.eu/...
+    headers:
+      DD-API-KEY: ${DD_API_KEY}
+      DD-APPLICATION-KEY: ${DD_APP_KEY}
+      Content-Type: application/json
+    body:
+      filter:
+        from: "{start_iso}"
+        to: "{end_iso}"
+        query: "{query}"
+        # indexes: [main]
+      sort: timestamp
+      page:
+        limit: "{max_rows}"        # a value that is exactly one placeholder keeps its type (an integer here)
+    max_rows: 1000                 # Datadog's page limit is 1000
+    default_query: "env:prod"      # {query} when no native query is given; filters below are appended
+    query_parts:
+      services: "service:({values})"
+      levels: "status:({values})"
+      level_values: {WARN: warn, ERROR: error, FATAL: [critical, emergency, alert]}
+      text: '"{value}"'
+      trace_ids: "@dd.trace_id:({values})"
+    results_path: data
+    field_map:
+      timestamp: attributes.timestamp
+      message: attributes.message
+      service: attributes.service
+      level: attributes.status
+      host: attributes.host
+      trace_id: attributes.attributes.dd.trace_id
+    next_page_path: meta.page.after   # cursor for the next page
+    page_param: page.cursor           # where the cursor goes in the POST body
+    max_pages: 5
+
+  # Dynatrace Logs API v2 (UNTESTED against live Dynatrace). Token scope: logs.read.
+  - name: dynatrace
+    type: http
+    enabled: false
+    product: Dynatrace
+    method: GET
+    url: https://abc12345.live.dynatrace.com/api/v2/logs/search
+    auth:
+      type: header
+      header_name: Authorization
+      prefix: Api-Token
+      token: ${DT_API_TOKEN}
+    params:
+      from: "{start_ms}"
+      to: "{end_ms}"
+      limit: "{max_rows}"
+      sort: timestamp
+      query: "{query}"
+    default_query: ""
+    query_parts:
+      levels: "(status=\"{values}\")"
+      level_values: {WARN: WARN, ERROR: ERROR, FATAL: ERROR}
+      or: '" OR status="'
+      text: 'content="{value}"'
+    results_path: results
+    field_map:
+      timestamp: timestamp
+      message: content
+      level: status
+      # the service name is usually in additionalColumns or the entity fields of your setup:
+      # inspect one response and map it, e.g. service: additionalColumns.service.name.0
+
+  # A minimal internal log API (GET with query parameters and a raw-line field).
+  - name: internal-log-api
+    type: http
+    enabled: false
+    method: GET
+    url: https://logs.internal.example.com/api/v1/search
+    auth: {type: bearer, token: "${INTERNAL_LOG_API_TOKEN}"}
+    # auth: {type: basic, username: "${LOG_API_USER}", password: "${LOG_API_PASSWORD}"}
+    # auth: {type: header, header_name: X-Api-Key, token: "${LOG_API_KEY}"}
+    params: {q: "{query}", from: "{start_iso}", to: "{end_iso}", size: "{max_rows}", services: "{services}"}
+    results_path: hits
+    line_field: line                # parse this raw log line (format auto-detected)
+    field_map: {timestamp: ts, service: app}   # with line_field these fill gaps; timestamp always comes from here
+    next_page_path: next            # a cursor, or a next-page URL on the same host
+    page_param: cursor
+
+  # ---------------------------------------------------------------------------
+  # MCP: any MCP server tool as a log source (vendor MCP servers plug in by configuration)
+  # Placeholders in `arguments`: {start_iso} {end_iso} {start_epoch} {end_epoch} {start_ms} {end_ms}
+  # {start_ns} {end_ns} {query} {max_rows} {services} {levels} {text}
+  # ---------------------------------------------------------------------------
+
+  # A local MCP server over stdio (this is the shape the tests use with tests/fixtures/fake_log_mcp_server.py).
+  - name: log-mcp-stdio
+    type: mcp
+    enabled: false
+    transport: stdio
+    command: python
+    args: [tests/fixtures/fake_log_mcp_server.py]
+    env: {LOG_API_TOKEN: "${LOG_API_TOKEN:-}"}   # passed to the server process only
+    tool: search_logs
+    arguments: {query: "{query}", start: "{start_iso}", end: "{end_iso}", limit: "{max_rows}"}
+    results_path: results
+    field_map: {timestamp: ts, level: severity, service: app, message: msg, trace_id: trace}
+
+  # Grafana MCP server (mcp-grafana) querying Loki over streamable HTTP (UNTESTED: confirm the tool name and
+  # argument names with "Test connection", which lists the server's tools).
+  - name: grafana-mcp-loki
+    type: mcp
+    enabled: false
+    transport: http
+    url: http://grafana-mcp.example.com:8000/mcp
+    headers: {Authorization: "Bearer ${GRAFANA_MCP_TOKEN}"}
+    tool: query_loki_logs
+    arguments:
+      datasourceUid: loki-prod
+      logql: '{service_name=~".+"} |~ "(?i)error|fatal"'
+      startRfc3339: "{start_iso}"
+      endRfc3339: "{end_iso}"
+      limit: "{max_rows}"
+      direction: forward
+    line_field: line
+    field_map: {timestamp: timestamp}
+
+  # Splunk MCP Server over streamable HTTP (UNTESTED: check the tool and argument names your server version lists).
+  - name: splunk-mcp
+    type: mcp
+    enabled: false
+    transport: http
+    url: https://splunk.example.com:8089/services/mcp
+    headers: {Authorization: "Bearer ${SPLUNK_MCP_TOKEN}"}
+    verify_tls: true
+    tool: splunk_run_query
+    arguments: {query: 'search index=app_logs (ERROR OR FATAL) | head {max_rows}', earliest_time: "{start_epoch}",
+                latest_time: "{end_epoch}"}
+    results_path: results
+    line_field: _raw
+    field_map: {timestamp: _time, service: service}
+
+# -----------------------------------------------------------------------------
+# Knowledge, incidents, CMDB and changes
+# -----------------------------------------------------------------------------
+knowledge:
+
+  # ServiceNow as a read-only provider (Table API GET only).
+  - name: servicenow
+    type: servicenow
+    enabled: false
+    instance: https://dev12345.service-now.com
+    username: ${SN_USERNAME}       # roles: knowledge (read), itil (read incidents / changes), cmdb_read
+    password: ${SN_PASSWORD}
+    # token: ${SN_TOKEN}
+    serves: [kb, incidents, cmdb, changes]
+    timezone: UTC                  # time zone of the integration user's profile, e.g. Europe/London
+    date_format: "%Y-%m-%d %H:%M:%S"   # the user's date format (system default shown)
+    kb_query: ""                   # extra encoded query, e.g. kb_knowledge_base.title=IT
+    incident_query: ""             # e.g. assignment_group.name=Payments
+    incident_days: 365
+    category_map:                  # ServiceNow category -> analyzer category
+      database: Database
+      network: "Network / timeout"
+      software: "Code defect"
+    cmdb_table: cmdb_ci_appl
+    cmdb_relations: false          # also read "Depends on::Used by" relations between applications
+    version_regex: '\bv?(\d+\.\d+(?:\.\d+)*(?:[-+][\w.]+)?)\b'   # version in change short descriptions
+    max_records: 2000
+    page_size: 500

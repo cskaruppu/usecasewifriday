@@ -9,7 +9,7 @@ import respx
 from logsage.connectors.base import ConnectorError
 from logsage.connectors.registry import build_source
 
-from .conftest import FIXTURES, SECRET, T0, make_query
+from .conftest import FIXTURES, SECRET, make_query
 
 DD_URL = "https://api.datadoghq.com/api/v2/logs/events/search"
 

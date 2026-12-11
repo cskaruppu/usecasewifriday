@@ -100,8 +100,8 @@ def make_timezone(name: str | None) -> tzinfo:
         from zoneinfo import ZoneInfo
         return ZoneInfo(name)
     except Exception:  # noqa: BLE001 - ZoneInfoNotFoundError, ValueError
-        raise ConnectorError(f"ServiceNow: unknown timezone {name!r} "
-                             "(use an IANA name such as Europe/London; on Windows install the tzdata package)") from None
+        raise ConnectorError(f"ServiceNow: unknown timezone {name!r} (use an IANA name such as "
+                             "Europe/London; on Windows install the tzdata package)") from None
 
 
 def encoded_value(value: Any) -> str:
@@ -140,6 +140,8 @@ class _HtmlToMarkdown(HTMLParser):
                 self.out.append(f"\n{indent}- ")
         elif tag in ("strong", "b"):
             self.out.append("**")
+        elif tag == "code" and not self.pre:
+            self.out.append("`")
         elif tag == "pre":
             self.pre += 1
             self.out.append("\n\n")
@@ -157,6 +159,8 @@ class _HtmlToMarkdown(HTMLParser):
             self.out.append("\n")
         elif tag in ("strong", "b"):
             self.out.append("**")
+        elif tag == "code" and not self.pre:
+            self.out.append("`")
         elif tag == "pre":
             self.pre = max(0, self.pre - 1)
             self.out.append("\n\n")
@@ -364,7 +368,7 @@ class ServiceNowProvider(Provider):
     def test_connection(self) -> ConnectionStatus:
         t0 = time.perf_counter()
         failures = []
-        for kind, table in self._tables().items():
+        for table in self._tables().values():
             try:
                 self.client.ping(table)
             except ConnectorError as exc:

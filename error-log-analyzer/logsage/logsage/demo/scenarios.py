@@ -692,9 +692,7 @@ def run_request(sim: Any, req: Request, effects: list[Effect]) -> list[LogLine]:
         elif o.status >= 500:
             lines.append(gw_line(call, "ERROR", f"upstream order-service returned {o.status}", status=o.status,
                                  latency_ms=gw_lat))
-        elif o.status >= 400:
-            lines.append(gw_line(call, "WARN", "request completed", status=o.status, latency_ms=gw_lat))
-        else:
+        else:  # access log: INFO for every completed request, including 4xx
             lines.append(gw_line(call, "INFO", "request completed", status=o.status, latency_ms=gw_lat, extra=extra))
     for eff in effects:
         if eff.gateway_post:

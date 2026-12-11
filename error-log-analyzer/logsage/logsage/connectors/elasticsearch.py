@@ -215,6 +215,6 @@ class ElasticsearchSource(SafeDescribeMixin, LogSource):
 
 @register("opensearch")
 class OpenSearchSource(ElasticsearchSource):
-    """Same API as Elasticsearch for everything LogSage uses."""
+    """Same API as Elasticsearch for everything this connector uses."""
 
     product = "OpenSearch"

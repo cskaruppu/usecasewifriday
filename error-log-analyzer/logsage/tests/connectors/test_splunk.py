@@ -63,6 +63,7 @@ def test_fetch_request_and_parsing():
     req = route.calls.last.request
     assert req.method == "POST"
     assert req.headers["Authorization"] == f"Bearer {SECRET}"
+    assert req.headers["User-Agent"] == "tcs-error-log-analyzer/0.1"
     data = form(req)
     assert data["output_mode"] == "json"
     assert data["earliest_time"] == epoch_s(T0) and data["latest_time"] == epoch_s(T1)

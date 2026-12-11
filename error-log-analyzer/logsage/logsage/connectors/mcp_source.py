@@ -95,8 +95,9 @@ class McpSource(SafeDescribeMixin, LogSource):
             headers, _auth = auth_block(config)
             self.headers = {**{str(k): str(v) for k, v in (config.get("headers") or {}).items()}, **headers}
             for v in self.headers.values():
-                if " " in v:
-                    self.secrets.add(v.split(None, 1)[1])
+                parts = v.split(None, 1)
+                if len(parts) == 2:
+                    self.secrets.add(parts[1])
             if _auth is not None:
                 raise ConnectorError(f"MCP source '{name}': use a bearer/header token for http transport")
         else:

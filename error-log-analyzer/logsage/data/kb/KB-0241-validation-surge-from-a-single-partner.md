@@ -3,7 +3,7 @@ id: KB-0241
 title: "Validation surge from a single partner integration"
 category: "Data / validation"
 apps: ["payments-api"]
-signatures: ["Validation failed: field 'iban' does not match pattern for country", "does not match pattern for country"]
+signatures: ["Validation failed: field 'iban' does not match pattern for country", "does not match pattern for country", "Payment rejected by payments-api: 422 Unprocessable Entity"]
 tags: ["validation", "partner", "iban", "422", "payments"]
 ---
 ## Symptoms

@@ -3,7 +3,7 @@ id: KB-0207
 title: "File permission denied"
 category: "Configuration"
 apps: []
-signatures: ["Permission denied", "EACCES", "PermissionError"]
+signatures: ["Permission denied", "EACCES: permission denied", "PermissionError: [Errno 13]"]
 tags: ["filesystem", "permissions", "container"]
 ---
 ## Symptoms

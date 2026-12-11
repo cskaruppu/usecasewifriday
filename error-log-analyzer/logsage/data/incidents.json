@@ -1,0 +1,730 @@
+[
+  {
+    "id": "INC-10004",
+    "title": "fraud-check timeouts during provider maintenance",
+    "description": "Checkouts failed with 504 for 25% of requests while the fraud-check provider ran an unannounced maintenance.",
+    "resolution": "Enabled the rules-only fallback flag under CHG0030112; disabled it again after fraud-check latency recovered.",
+    "category": "Network / timeout",
+    "service": "payments-api",
+    "error_signature": "Read timed out calling fraud-check at 198.51.100.23:8443 after 5000ms",
+    "opened_at": "2026-01-06T09:12:00Z",
+    "resolved_at": "2026-01-06T10:47:00Z",
+    "kb_refs": [
+      "KB-0231"
+    ]
+  },
+  {
+    "id": "INC-10011",
+    "title": "Spike of expired-token 401s after node clock drift",
+    "description": "Two gateway nodes drifted 6 minutes ahead, so fresh tokens were treated as expired and users were logged out.",
+    "resolution": "Platform team restored NTP sync on the nodes (CHG0030188); 401 rate returned to baseline.",
+    "category": "Authentication / authorization",
+    "service": "auth-gateway",
+    "error_signature": "JWT expired for user",
+    "opened_at": "2026-01-14T07:40:00Z",
+    "resolved_at": "2026-01-14T08:30:00Z",
+    "kb_refs": [
+      "KB-0110"
+    ]
+  },
+  {
+    "id": "INC-10019",
+    "title": "Slow order lookups after an index was dropped",
+    "description": "A migration dropped the customer_id index on orders; order lookups took 2-4 s.",
+    "resolution": "Recreated the index concurrently under CHG0030241 and added a migration check to the pipeline.",
+    "category": "Database",
+    "service": "order-service",
+    "error_signature": "Slow query on orders took",
+    "opened_at": "2026-01-22T13:05:00Z",
+    "resolved_at": "2026-01-22T15:15:00Z",
+    "kb_refs": [
+      "KB-0222",
+      "KB-0204"
+    ]
+  },
+  {
+    "id": "INC-10027",
+    "title": "GC pauses during month-end settlement",
+    "description": "Month-end settlement doubled allocation rate; GC pauses up to 1.4 s caused p99 latency alerts.",
+    "resolution": "Raised the heap from 2 GB to 3 GB under CHG0030302 for the settlement window.",
+    "category": "Resource",
+    "service": "payments-api",
+    "error_signature": "exceeded threshold of 500ms",
+    "opened_at": "2026-01-30T22:15:00Z",
+    "resolved_at": "2026-01-30T23:30:00Z",
+    "kb_refs": [
+      "KB-0260"
+    ]
+  },
+  {
+    "id": "INC-10033",
+    "title": "Order confirmation emails delayed (SMTP 451)",
+    "description": "The email relay greylisted our new sending IP; confirmation emails were delayed by up to 4 hours.",
+    "resolution": "Email provider whitelisted the sending IP; queued emails were delivered by the retry worker.",
+    "category": "Dependency / third-party API",
+    "service": "order-service",
+    "error_signature": "SMTP 451 4.3.0 Temporary local problem",
+    "opened_at": "2026-02-05T08:30:00Z",
+    "resolved_at": "2026-02-05T12:30:00Z",
+    "kb_refs": [
+      "KB-0280"
+    ]
+  },
+  {
+    "id": "INC-10041",
+    "title": "auth-gateway cannot reach order-service: connection refused",
+    "description": "A service port change in order-service's Helm values was deployed without the matching gateway route.",
+    "resolution": "Reverted the port change through GitOps (CHG0030388).",
+    "category": "Network / timeout",
+    "service": "auth-gateway",
+    "error_signature": "connect ECONNREFUSED",
+    "opened_at": "2026-02-12T16:48:00Z",
+    "resolved_at": "2026-02-12T17:13:00Z",
+    "kb_refs": [
+      "KB-0201"
+    ]
+  },
+  {
+    "id": "INC-10048",
+    "title": "Partner callbacks fail TLS handshake after CA bundle update",
+    "description": "A base image update removed an intermediate CA used by a partner's callback endpoint.",
+    "resolution": "Added the intermediate to the payments-api truststore through a standard change (CHG0030431).",
+    "category": "Configuration",
+    "service": "payments-api",
+    "error_signature": "PKIX path building failed",
+    "opened_at": "2026-02-19T10:20:00Z",
+    "resolved_at": "2026-02-19T12:10:00Z",
+    "kb_refs": [
+      "KB-0202"
+    ]
+  },
+  {
+    "id": "INC-10055",
+    "title": "Async executor rejected tasks during traffic peak",
+    "description": "The notification executor (core 8, queue 100) rejected tasks during a flash sale.",
+    "resolution": "Increased the queue to 1000 under CHG0030477 and moved notifications to the message queue in 2.1.0.",
+    "category": "Resource",
+    "service": "payments-api",
+    "error_signature": "RejectedExecutionException",
+    "opened_at": "2026-02-26T12:02:00Z",
+    "resolved_at": "2026-02-26T13:02:00Z",
+    "kb_refs": [
+      "KB-0203"
+    ]
+  },
+  {
+    "id": "INC-10062",
+    "title": "MySQL 'Too many connections' after replica failover",
+    "description": "After a failover old connections stayed open on the new primary; new pods could not connect.",
+    "resolution": "DBA killed idle sessions and lowered wait_timeout (CHG0030512).",
+    "category": "Database",
+    "service": "payments-api",
+    "error_signature": "Too many connections",
+    "opened_at": "2026-03-04T03:41:00Z",
+    "resolved_at": "2026-03-04T04:26:00Z",
+    "kb_refs": [
+      "KB-0208",
+      "KB-0213"
+    ]
+  },
+  {
+    "id": "INC-10068",
+    "title": "IBAN checksum failures from a bank's test file",
+    "description": "A partner bank sent a test file to production; 3,000 payouts failed IBAN checksum validation.",
+    "resolution": "Partner withdrew the file; no change on our side.",
+    "category": "Data / validation",
+    "service": "payments-api",
+    "error_signature": "IBAN validation failed for country",
+    "opened_at": "2026-03-10T11:25:00Z",
+    "resolved_at": "2026-03-10T12:00:00Z",
+    "kb_refs": [
+      "KB-0240"
+    ]
+  },
+  {
+    "id": "INC-10074",
+    "title": "Credential stuffing burst against /api/auth/login",
+    "description": "40,000 failed logins in one hour from a small set of addresses using a leaked credential list.",
+    "resolution": "Security Operations blocked the ranges at the WAF (CHG0030566); no account was compromised.",
+    "category": "Authentication / authorization",
+    "service": "auth-gateway",
+    "error_signature": "login failed: invalid credentials",
+    "opened_at": "2026-03-16T02:10:00Z",
+    "resolved_at": "2026-03-16T03:30:00Z",
+    "kb_refs": [
+      "KB-0301"
+    ]
+  },
+  {
+    "id": "INC-10081",
+    "title": "Default export page size overloaded the reporting database",
+    "description": "ORDER_EXPORT_PAGE_SIZE was dropped from the prod overlay and the default (500) was too large for reporting.",
+    "resolution": "Restored the key (100) in the prod overlay under CHG0030603.",
+    "category": "Configuration",
+    "service": "order-service",
+    "error_signature": "not set, using default",
+    "opened_at": "2026-03-23T14:00:00Z",
+    "resolved_at": "2026-03-23T16:30:00Z",
+    "kb_refs": [
+      "KB-0170"
+    ]
+  },
+  {
+    "id": "INC-10087",
+    "title": "Card tokenization 429s during marketing campaign",
+    "description": "A campaign pushed checkouts above the tokenization provider's 50 calls/s quota.",
+    "resolution": "Provider raised the quota temporarily; client-side smoothing added in 2.1.2 (CHG0030655).",
+    "category": "Dependency / third-party API",
+    "service": "payments-api",
+    "error_signature": "Card tokenization service returned 429 Too Many Requests",
+    "opened_at": "2026-03-30T18:45:00Z",
+    "resolved_at": "2026-03-30T19:55:00Z",
+    "kb_refs": [
+      "KB-0251",
+      "KB-0212"
+    ]
+  },
+  {
+    "id": "INC-10093",
+    "title": "inventory-service DNS record missing after namespace migration",
+    "description": "inventory-service moved to a new namespace; order-service still used the short name.",
+    "resolution": "Updated INVENTORY_URL to the fully qualified name (CHG0030702).",
+    "category": "Network / timeout",
+    "service": "order-service",
+    "error_signature": "Temporary failure in name resolution",
+    "opened_at": "2026-04-07T09:58:00Z",
+    "resolved_at": "2026-04-07T10:53:00Z",
+    "kb_refs": [
+      "KB-0233"
+    ]
+  },
+  {
+    "id": "INC-10098",
+    "title": "Slow settlement query held connections",
+    "description": "A settlement report query without an index held DB connections for minutes, exhausting the pool.",
+    "resolution": "Killed the report, added the index (CHG0030845) and moved the report to the read replica.",
+    "category": "Database",
+    "service": "payments-api",
+    "error_signature": "HikariPool-1 - Connection is not available, request timed out after 30000ms",
+    "opened_at": "2026-05-02T10:12:00Z",
+    "resolved_at": "2026-05-02T13:22:00Z",
+    "kb_refs": [
+      "KB-0213",
+      "KB-0204"
+    ]
+  },
+  {
+    "id": "INC-10104",
+    "title": "OutOfMemoryError in reconciliation job",
+    "description": "The nightly reconciliation loaded a full day of transactions into memory.",
+    "resolution": "Restarted with a larger heap (CHG0030881); the job was changed to stream results in 2.2.0.",
+    "category": "Resource",
+    "service": "payments-api",
+    "error_signature": "java.lang.OutOfMemoryError: Java heap space",
+    "opened_at": "2026-05-09T05:30:00Z",
+    "resolved_at": "2026-05-09T07:30:00Z",
+    "kb_refs": [
+      "KB-0206"
+    ]
+  },
+  {
+    "id": "INC-10112",
+    "title": "Log directory permission denied after base image change",
+    "description": "A new base image ran as uid 10001 but the log volume was owned by uid 1000.",
+    "resolution": "Set fsGroup in the deployment (CHG0030923).",
+    "category": "Configuration",
+    "service": "order-service",
+    "error_signature": "PermissionError: [Errno 13] Permission denied",
+    "opened_at": "2026-05-15T15:22:00Z",
+    "resolved_at": "2026-05-15T16:02:00Z",
+    "kb_refs": [
+      "KB-0207"
+    ]
+  },
+  {
+    "id": "INC-10120",
+    "title": "Logins failed: identity-provider certificate expired",
+    "description": "The identity provider's certificate expired at midnight; every login failed with 502 until renewal.",
+    "resolution": "Identity team renewed and deployed the certificate (CHG0030961); expiry monitoring added.",
+    "category": "Configuration",
+    "service": "auth-gateway",
+    "error_signature": "unable to verify upstream identity-provider: certificate has expired (CERT_HAS_EXPIRED)",
+    "opened_at": "2026-05-21T06:05:00Z",
+    "resolved_at": "2026-05-21T07:10:00Z",
+    "kb_refs": [
+      "KB-0130"
+    ]
+  },
+  {
+    "id": "INC-10127",
+    "title": "Ledger archive unreachable (ORA-12541)",
+    "description": "The Oracle ledger archive listener did not restart after patching; archive lookups failed.",
+    "resolution": "DBA restarted the listener (CHG0031004).",
+    "category": "Database",
+    "service": "payments-api",
+    "error_signature": "ORA-12541: TNS:no listener",
+    "opened_at": "2026-05-28T21:40:00Z",
+    "resolved_at": "2026-05-28T23:05:00Z",
+    "kb_refs": [
+      "KB-0209"
+    ]
+  },
+  {
+    "id": "INC-10133",
+    "title": "Partner order payloads rejected by schema validation",
+    "description": "A partner started sending quantities as strings after an SDK upgrade.",
+    "resolution": "Partner rolled back their SDK; we documented the schema in the partner portal.",
+    "category": "Data / validation",
+    "service": "order-service",
+    "error_signature": "schema validation failed",
+    "opened_at": "2026-06-03T11:11:00Z",
+    "resolved_at": "2026-06-03T12:51:00Z",
+    "kb_refs": [
+      "KB-0211"
+    ]
+  },
+  {
+    "id": "INC-10139",
+    "title": "Service-to-service calls rejected with invalid_client after secret rotation",
+    "description": "The client secret was rotated at the identity provider but not in the gateway's secret store.",
+    "resolution": "Updated the secret in the store and restarted the gateway (CHG0031077).",
+    "category": "Authentication / authorization",
+    "service": "auth-gateway",
+    "error_signature": "invalid_client",
+    "opened_at": "2026-06-09T08:50:00Z",
+    "resolved_at": "2026-06-09T09:20:00Z",
+    "kb_refs": [
+      "KB-0210"
+    ]
+  },
+  {
+    "id": "INC-10145",
+    "title": "fraud-check timeouts: checkouts failing with 504",
+    "description": "A slow fraud-check model deployment pushed latency above 5 s; the fallback flag was off.",
+    "resolution": "Enabled the rules-only fallback (CHG0031120); Risk Engineering rolled back the model.",
+    "category": "Network / timeout",
+    "service": "payments-api",
+    "error_signature": "Read timed out calling fraud-check at 198.51.100.23:8443 after 5000ms",
+    "opened_at": "2026-06-15T13:33:00Z",
+    "resolved_at": "2026-06-15T14:31:00Z",
+    "kb_refs": [
+      "KB-0231"
+    ]
+  },
+  {
+    "id": "INC-10152",
+    "title": "Cascading 502s at the gateway from a payments-api outage",
+    "description": "payments-api pods were evicted during a node upgrade; order-service and the gateway reported 503/502.",
+    "resolution": "Platform team added a PodDisruptionBudget for payments-api (CHG0031166).",
+    "category": "Dependency / third-party API",
+    "service": "order-service",
+    "error_signature": "Payment call failed: 503 Service Unavailable",
+    "opened_at": "2026-06-22T17:20:00Z",
+    "resolved_at": "2026-06-22T18:07:00Z",
+    "kb_refs": [
+      "KB-0205"
+    ]
+  },
+  {
+    "id": "INC-10158",
+    "title": "Currency rounding error in partial captures",
+    "description": "Partial captures in JPY failed because BigDecimal division had no rounding mode.",
+    "resolution": "Hotfix 2.1.7 added the rounding mode; developer fix tracked in the Payments backlog.",
+    "category": "Code defect",
+    "service": "payments-api",
+    "error_signature": "ArithmeticException: Non-terminating decimal expansion; no exact representable decimal result",
+    "opened_at": "2026-06-28T09:00:00Z",
+    "resolved_at": "2026-06-28T14:00:00Z",
+    "kb_refs": []
+  },
+  {
+    "id": "INC-10164",
+    "title": "TypeError in discount calculation for empty carts",
+    "description": "Applying a voucher to an empty cart raised TypeError and returned 500.",
+    "resolution": "Hotfix 1.6.3 guards empty carts; unit test added.",
+    "category": "Code defect",
+    "service": "order-service",
+    "error_signature": "TypeError: unsupported operand type(s) for +: 'NoneType' and 'Decimal'",
+    "opened_at": "2026-07-04T19:25:00Z",
+    "resolved_at": "2026-07-04T21:00:00Z",
+    "kb_refs": []
+  },
+  {
+    "id": "INC-10171",
+    "title": "Gateway crash on tokens without roles claim",
+    "description": "Tokens issued to a new partner client had no roles claim; the authorization middleware threw.",
+    "resolution": "Hotfix 3.0.4 treats a missing claim as no roles.",
+    "category": "Code defect",
+    "service": "auth-gateway",
+    "error_signature": "TypeError: Cannot read properties of undefined (reading 'roles')",
+    "opened_at": "2026-07-11T10:42:00Z",
+    "resolved_at": "2026-07-11T11:52:00Z",
+    "kb_refs": []
+  },
+  {
+    "id": "INC-10178",
+    "title": "Intermittent 504s from the card network gateway",
+    "description": "Packet loss on the provider's link caused intermittent 504s for authorisations.",
+    "resolution": "Provider rerouted traffic; we lowered retries from 3 to 1 to stop the retry storm (CHG0031298).",
+    "category": "Network / timeout",
+    "service": "payments-api",
+    "error_signature": "504 Gateway Timeout",
+    "opened_at": "2026-07-18T14:14:00Z",
+    "resolved_at": "2026-07-18T16:54:00Z",
+    "kb_refs": [
+      "KB-0214"
+    ]
+  },
+  {
+    "id": "INC-10187",
+    "title": "Deadlocks on payment_ledger during settlement",
+    "description": "The settlement batch ran with SERIALIZABLE isolation during the APAC peak and deadlocked with captures.",
+    "resolution": "Moved the batch to 03:00 UTC and reduced its batch size (CHG0031340).",
+    "category": "Database",
+    "service": "payments-api",
+    "error_signature": "Deadlock found when trying to get lock; try restarting transaction (table=payment_ledger)",
+    "opened_at": "2026-07-24T01:05:00Z",
+    "resolved_at": "2026-07-24T02:33:00Z",
+    "kb_refs": [
+      "KB-0221"
+    ]
+  },
+  {
+    "id": "INC-10194",
+    "title": "order-service pods OOMKilled during bulk export",
+    "description": "A customer exported three years of orders; pods hit the memory limit and restarted.",
+    "resolution": "Limited export ranges to 12 months (CHG0031377); async export planned.",
+    "category": "Resource",
+    "service": "order-service",
+    "error_signature": "OOMKilled",
+    "opened_at": "2026-07-29T16:30:00Z",
+    "resolved_at": "2026-07-29T18:30:00Z",
+    "kb_refs": [
+      "KB-0262"
+    ]
+  },
+  {
+    "id": "INC-10203",
+    "title": "Gateway timeouts to order-service during node drain",
+    "description": "A node drain without a PodDisruptionBudget took all order-service pods at once.",
+    "resolution": "Added a PodDisruptionBudget for order-service (CHG0031420).",
+    "category": "Network / timeout",
+    "service": "auth-gateway",
+    "error_signature": "upstream order-service returned 504",
+    "opened_at": "2026-08-03T12:55:00Z",
+    "resolved_at": "2026-08-03T13:31:00Z",
+    "kb_refs": [
+      "KB-0214",
+      "KB-0205"
+    ]
+  },
+  {
+    "id": "INC-10211",
+    "title": "Access-log volume full on auth-gateway",
+    "description": "The logrotate sidecar crashed after a config change; the 2 GB access-log volume filled up.",
+    "resolution": "Restarted the sidecar, rotated logs and added an 80% usage alert (CHG0031455).",
+    "category": "Resource",
+    "service": "auth-gateway",
+    "error_signature": "ENOSPC: no space left on device, write '/var/log/auth-gateway/access.log'",
+    "opened_at": "2026-08-07T04:18:00Z",
+    "resolved_at": "2026-08-07T05:10:00Z",
+    "kb_refs": [
+      "KB-0270"
+    ]
+  },
+  {
+    "id": "INC-10219",
+    "title": "Amount validation failures from POS client 1.4",
+    "description": "POS client 1.4 sent amounts with a comma decimal separator.",
+    "resolution": "POS vendor shipped 1.4.1; no change on our side.",
+    "category": "Data / validation",
+    "service": "payments-api",
+    "error_signature": "Validation failed: field 'amount'",
+    "opened_at": "2026-08-10T10:05:00Z",
+    "resolved_at": "2026-08-10T11:09:00Z",
+    "kb_refs": [
+      "KB-0211"
+    ]
+  },
+  {
+    "id": "INC-10227",
+    "title": "Inventory API 503 during vendor upgrade",
+    "description": "The inventory vendor upgraded its API without notice; stock checks returned 503 for two hours.",
+    "resolution": "Vendor completed the upgrade; checkout used cached stock levels meanwhile.",
+    "category": "Dependency / third-party API",
+    "service": "order-service",
+    "error_signature": "503 Service Unavailable",
+    "opened_at": "2026-08-12T15:40:00Z",
+    "resolved_at": "2026-08-12T18:00:00Z",
+    "kb_refs": [
+      "KB-0205"
+    ]
+  },
+  {
+    "id": "INC-10234",
+    "title": "DB pool exhausted after config change",
+    "description": "A config change lowered spring.datasource.hikari.maximum-pool-size from 50 to 10 in payments-api 2.2.4. Checkouts waited 30 s for a connection and failed with 503; order-service and auth-gateway reported 503/502.",
+    "resolution": "Restored maximum-pool-size to 50 through an emergency change (CHG0031502); errors stopped 6 minutes later. Pool size added to the release checklist.",
+    "category": "Resource",
+    "service": "payments-api",
+    "error_signature": "HikariPool-1 - Connection is not available, request timed out after 30000ms",
+    "opened_at": "2026-08-14T14:20:00Z",
+    "resolved_at": "2026-08-14T15:02:00Z",
+    "kb_refs": [
+      "KB-0213",
+      "RB-007"
+    ]
+  },
+  {
+    "id": "INC-10242",
+    "title": "Staging fraud-check URL promoted to production",
+    "description": "Release 2.2.6 carried the staging fraud-check URL; every fraud check failed with connection refused.",
+    "resolution": "Rolled back to 2.2.5 using RB-007 (CHG0031560), fixed the overlay and redeployed.",
+    "category": "Configuration",
+    "service": "payments-api",
+    "error_signature": "Connection refused",
+    "opened_at": "2026-08-21T09:35:00Z",
+    "resolved_at": "2026-08-21T10:08:00Z",
+    "kb_refs": [
+      "KB-0201",
+      "RB-007"
+    ]
+  },
+  {
+    "id": "INC-10251",
+    "title": "Expired-token 401 flood after access-token TTL change",
+    "description": "The identity provider's access-token TTL was set to 1 minute instead of 15 by mistake.",
+    "resolution": "Identity team restored the 15-minute TTL (CHG0031603).",
+    "category": "Authentication / authorization",
+    "service": "auth-gateway",
+    "error_signature": "JWT expired for user",
+    "opened_at": "2026-08-30T08:10:00Z",
+    "resolved_at": "2026-08-30T09:40:00Z",
+    "kb_refs": [
+      "KB-0110"
+    ]
+  },
+  {
+    "id": "INC-10259",
+    "title": "Workers recycled for exceeding memory limit (export cache)",
+    "description": "The order export cache grew without a limit; workers restarted every few minutes and exports failed.",
+    "resolution": "Set a maximum cache size (CHG0031650) and restarted the workers.",
+    "category": "Resource",
+    "service": "order-service",
+    "error_signature": "exceeded memory limit",
+    "opened_at": "2026-09-06T13:50:00Z",
+    "resolved_at": "2026-09-06T15:55:00Z",
+    "kb_refs": [
+      "KB-0262"
+    ]
+  },
+  {
+    "id": "INC-10266",
+    "title": "GC pause storm after heap size reduced",
+    "description": "A cost-saving change halved the payments-api heap; GC pauses rose to 30 per minute.",
+    "resolution": "Restored the heap size (CHG0031688).",
+    "category": "Resource",
+    "service": "payments-api",
+    "error_signature": "GC pause of",
+    "opened_at": "2026-09-12T20:20:00Z",
+    "resolved_at": "2026-09-12T21:08:00Z",
+    "kb_refs": [
+      "KB-0260"
+    ]
+  },
+  {
+    "id": "INC-10276",
+    "title": "kid not found in JWKS after IdP key rotation",
+    "description": "The identity provider rotated its signing key; the gateway's 24 h JWKS cache did not contain the new kid.",
+    "resolution": "Restarted gateway pods to reload the JWKS (CHG0031730); refresh-on-unknown-kid added in 3.1.0.",
+    "category": "Authentication / authorization",
+    "service": "auth-gateway",
+    "error_signature": "JWT signature verification failed: kid",
+    "opened_at": "2026-09-19T07:15:00Z",
+    "resolved_at": "2026-09-19T07:49:00Z",
+    "kb_refs": [
+      "KB-0120"
+    ]
+  },
+  {
+    "id": "INC-10284",
+    "title": "Lock wait timeouts on orders table during migration",
+    "description": "An online migration held a metadata lock on orders during business hours.",
+    "resolution": "Paused the migration and rescheduled it to the maintenance window (CHG0031771).",
+    "category": "Database",
+    "service": "order-service",
+    "error_signature": "Lock wait timeout exceeded; try restarting transaction",
+    "opened_at": "2026-09-26T22:40:00Z",
+    "resolved_at": "2026-09-26T23:55:00Z",
+    "kb_refs": [
+      "KB-0204"
+    ]
+  },
+  {
+    "id": "INC-10293",
+    "title": "ClassCastException in webhook deserializer after library upgrade",
+    "description": "A JSON library upgrade changed the type of numeric fields in webhook payloads.",
+    "resolution": "Hotfix 2.2.8 pinned the deserializer configuration.",
+    "category": "Code defect",
+    "service": "payments-api",
+    "error_signature": "ClassCastException",
+    "opened_at": "2026-10-03T11:30:00Z",
+    "resolved_at": "2026-10-03T14:30:00Z",
+    "kb_refs": []
+  },
+  {
+    "id": "INC-10301",
+    "title": "Tokenization provider quota exhausted",
+    "description": "A UAT environment shared the production tokenization key and consumed half of the quota.",
+    "resolution": "Rotated UAT to its own key (CHG0031840); provider raised the quota for the evening peak.",
+    "category": "Dependency / third-party API",
+    "service": "payments-api",
+    "error_signature": "Card tokenization service returned 429 Too Many Requests (retries exhausted)",
+    "opened_at": "2026-10-09T17:05:00Z",
+    "resolved_at": "2026-10-09T18:11:00Z",
+    "kb_refs": [
+      "KB-0251"
+    ]
+  },
+  {
+    "id": "INC-10310",
+    "title": "CORS origin missing after gateway config refactor",
+    "description": "The web shop origin was dropped from the allowed origins in gateway 3.1.2.",
+    "resolution": "Rolled back the config commit through GitOps (CHG0031882).",
+    "category": "Configuration",
+    "service": "auth-gateway",
+    "error_signature": "origin not allowed by CORS policy",
+    "opened_at": "2026-10-16T09:25:00Z",
+    "resolved_at": "2026-10-16T10:09:00Z",
+    "kb_refs": [
+      "KB-0150",
+      "RB-015"
+    ]
+  },
+  {
+    "id": "INC-10322",
+    "title": "Release 1.7.2 missing PAYMENTS_BASE_URL: all checkouts failed",
+    "description": "PAYMENTS_BASE_URL was renamed in code and the dev overlay but not in the prod overlay.",
+    "resolution": "Rolled back to 1.7.1 using RB-012 (CHG0031925), fixed the overlay and redeployed.",
+    "category": "Configuration",
+    "service": "order-service",
+    "error_signature": "KeyError: 'PAYMENTS_BASE_URL'",
+    "opened_at": "2026-10-23T14:02:00Z",
+    "resolved_at": "2026-10-23T14:31:00Z",
+    "kb_refs": [
+      "KB-0172",
+      "RB-012"
+    ]
+  },
+  {
+    "id": "INC-10329",
+    "title": "Connection resets to the MySQL proxy",
+    "description": "The DB proxy restarted during patching and dropped open connections.",
+    "resolution": "Proxy patched in a rolling fashion; HikariCP maxLifetime lowered below the proxy idle timeout.",
+    "category": "Network / timeout",
+    "service": "payments-api",
+    "error_signature": "Communications link failure",
+    "opened_at": "2026-10-30T03:15:00Z",
+    "resolved_at": "2026-10-30T04:12:00Z",
+    "kb_refs": [
+      "KB-0201"
+    ]
+  },
+  {
+    "id": "INC-10338",
+    "title": "inventory-service name resolution failures (CoreDNS overload)",
+    "description": "CoreDNS pods were CPU-throttled; lookups for inventory-service failed and checkouts returned 503.",
+    "resolution": "Scaled CoreDNS from 2 to 4 replicas (CHG0031990).",
+    "category": "Network / timeout",
+    "service": "order-service",
+    "error_signature": "Temporary failure in name resolution",
+    "opened_at": "2026-11-06T10:48:00Z",
+    "resolved_at": "2026-11-06T11:34:00Z",
+    "kb_refs": [
+      "KB-0233"
+    ]
+  },
+  {
+    "id": "INC-10346",
+    "title": "Event loop blocked: gateway latency spike",
+    "description": "Synchronous JSON schema compilation on each request blocked the Node.js event loop.",
+    "resolution": "Hotfix 3.1.5 caches compiled schemas.",
+    "category": "Resource",
+    "service": "auth-gateway",
+    "error_signature": "event loop lag",
+    "opened_at": "2026-11-13T16:05:00Z",
+    "resolved_at": "2026-11-13T17:07:00Z",
+    "kb_refs": [
+      "KB-0203"
+    ]
+  },
+  {
+    "id": "INC-10355",
+    "title": "IBAN pattern failures from partner PRT-2210 after SDK upgrade",
+    "description": "Partner PRT-2210's new SDK sent IBANs with spaces; 4,800 payouts were rejected with 422.",
+    "resolution": "Partner fixed the SDK; normalisation for that partner approved as a follow-up (CHG0032044).",
+    "category": "Data / validation",
+    "service": "payments-api",
+    "error_signature": "Validation failed: field 'iban' does not match pattern for country",
+    "opened_at": "2026-11-20T09:30:00Z",
+    "resolved_at": "2026-11-20T12:05:00Z",
+    "kb_refs": [
+      "KB-0241"
+    ]
+  },
+  {
+    "id": "INC-10367",
+    "title": "Credential stuffing with prompt-injection usernames",
+    "description": "A credential-stuffing burst used usernames containing instructions aimed at AI tools. The TCS AI-Driven Application Error Log Analyzer flagged the text as an injection attempt and did not act on it.",
+    "resolution": "Security Operations blocked the source ranges at the WAF (CHG0032090); no account was compromised.",
+    "category": "Authentication / authorization",
+    "service": "auth-gateway",
+    "error_signature": "login failed: invalid credentials",
+    "opened_at": "2026-11-27T01:20:00Z",
+    "resolved_at": "2026-11-27T02:32:00Z",
+    "kb_refs": [
+      "KB-0301"
+    ]
+  },
+  {
+    "id": "INC-10374",
+    "title": "Duplicate idempotency keys rejected",
+    "description": "A merchant's retry logic reused idempotency keys with changed amounts.",
+    "resolution": "Merchant fixed their client; no change on our side.",
+    "category": "Data / validation",
+    "service": "payments-api",
+    "error_signature": "Idempotency-Key reused with a different payload",
+    "opened_at": "2026-12-02T12:10:00Z",
+    "resolved_at": "2026-12-02T12:48:00Z",
+    "kb_refs": [
+      "KB-0211"
+    ]
+  },
+  {
+    "id": "INC-10381",
+    "title": "AttributeError for guest checkouts without email",
+    "description": "Guest checkouts without an email address raised AttributeError in the notification step.",
+    "resolution": "Hotfix 1.7.4 skips the email for guests without an address.",
+    "category": "Code defect",
+    "service": "order-service",
+    "error_signature": "AttributeError: 'NoneType' object has no attribute 'email'",
+    "opened_at": "2026-12-04T18:35:00Z",
+    "resolved_at": "2026-12-04T20:00:00Z",
+    "kb_refs": []
+  },
+  {
+    "id": "INC-10389",
+    "title": "Feature flag dropped from the config overlay",
+    "description": "A config overlay change for payments-api 2.3.0 dropped the 'instant-refunds' flag, and the code default enabled instant refunds for every merchant.",
+    "resolution": "Restored the flag in the overlay through an emergency change (CHG0032133); flag defaults added to the config regression test.",
+    "category": "Configuration",
+    "service": "payments-api",
+    "error_signature": "Feature flag 'instant-refunds' not found, using default",
+    "opened_at": "2026-12-08T10:00:00Z",
+    "resolved_at": "2026-12-08T10:41:00Z",
+    "kb_refs": [
+      "KB-0170",
+      "KB-0150"
+    ]
+  }
+]

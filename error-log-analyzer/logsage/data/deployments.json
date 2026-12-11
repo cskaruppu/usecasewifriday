@@ -1,0 +1,98 @@
+[
+  {
+    "service": "payments-api",
+    "version": "2.2.4",
+    "env": "prod",
+    "time": "2026-08-14T13:58:00Z",
+    "previous_version": "2.2.3",
+    "change_id": "CHG0031498"
+  },
+  {
+    "service": "payments-api",
+    "version": "2.2.6",
+    "env": "prod",
+    "time": "2026-08-21T09:20:00Z",
+    "previous_version": "2.2.5",
+    "change_id": "CHG0031555"
+  },
+  {
+    "service": "auth-gateway",
+    "version": "3.1.0",
+    "env": "prod",
+    "time": "2026-09-24T08:00:00Z",
+    "previous_version": "3.0.9",
+    "change_id": "CHG0031752"
+  },
+  {
+    "service": "auth-gateway",
+    "version": "3.1.2",
+    "env": "prod",
+    "time": "2026-10-16T09:05:00Z",
+    "previous_version": "3.1.1",
+    "change_id": "CHG0031879"
+  },
+  {
+    "service": "order-service",
+    "version": "1.7.2",
+    "env": "prod",
+    "time": "2026-10-23T13:55:00Z",
+    "previous_version": "1.7.1",
+    "change_id": "CHG0031921"
+  },
+  {
+    "service": "payments-api",
+    "version": "2.2.9",
+    "env": "prod",
+    "time": "2026-11-18T09:40:00Z",
+    "previous_version": "2.2.8",
+    "change_id": "CHG0032038"
+  },
+  {
+    "service": "order-service",
+    "version": "1.8.0",
+    "env": "prod",
+    "time": "2026-11-24T10:30:00Z",
+    "previous_version": "1.7.4",
+    "change_id": "CHG0032071"
+  },
+  {
+    "service": "auth-gateway",
+    "version": "3.2.0",
+    "env": "prod",
+    "time": "2026-11-27T09:15:00Z",
+    "previous_version": "3.1.5",
+    "change_id": "CHG0032086"
+  },
+  {
+    "service": "payments-api",
+    "version": "2.3.0",
+    "env": "prod",
+    "time": "2026-12-01T09:30:00Z",
+    "previous_version": "2.2.9",
+    "change_id": "CHG0032102"
+  },
+  {
+    "service": "payments-api",
+    "version": "2.3.1-rc2",
+    "env": "uat",
+    "time": "2026-12-09T10:06:00Z",
+    "previous_version": "2.3.1-rc1",
+    "change_id": null
+  },
+  {
+    "service": "payments-api",
+    "version": "2.3.1-rc3",
+    "env": "uat",
+    "time": "2026-12-09T11:38:00Z",
+    "previous_version": "2.3.1-rc2",
+    "change_id": null
+  },
+  {
+    "service": "payments-api",
+    "version": "2.3.1",
+    "env": "prod",
+    "time": "2026-12-11T14:05:00Z",
+    "previous_version": "2.3.0",
+    "change_id": "CHG0032157"
+  }
+]

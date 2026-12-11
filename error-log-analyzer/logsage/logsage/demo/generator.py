@@ -379,7 +379,7 @@ class Simulator:
                 "versions": {s: self.deployed_version(s) for s in SERVICES},
                 "baseline_versions": {s: APPS[s].baseline_version for s in SERVICES},
                 "active_scenarios": [a.info() for a in self.active.values()
-                                     if a.ends_at is None or a.ends_at > now],
+                                     if not a.stopped and (a.ends_at is None or a.ends_at > now)],
                 "scheduled": [{"scenario": s.scenario_id, "at": iso(s.at), "duration_minutes": s.duration_minutes}
                               for s in sorted(self.scheduled)],
                 "events_generated": dict(self.emitted),

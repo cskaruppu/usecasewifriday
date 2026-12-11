@@ -1,38 +1,24 @@
-# Running LogSage locally on Windows
+# Running the TCS AI-Driven Application Error Log Analyzer on Windows
 
-**Short answer: yes.** The MVP (use cases 1 to 3 on synthetic data) runs on a Windows 10 or 11 laptop with Python. Only the production pieces need a substitute for the demo: vLLM, Kafka, Keycloak and OpenShift AI. Everything else in the design is a pip package.
+**Short answer: yes.** The analyzer runs on a Windows 10 or 11 laptop with Python 3.11 or newer. It needs no cloud service and no LLM. Three demo modes are available:
+
+| Mode | What it shows | Needs |
+| --- | --- | --- |
+| `sample` | A fixed 90-minute incident from bundled sample logs: deployment, new error template, blast radius, guides | Python only, fully offline |
+| `live` | Real time: a generator writes three applications' logs to files, the analyzer tails them every few seconds, and you inject incidents from the sidebar | Python only, fully offline |
+| `docker` | Real time through real platforms: the generator writes to Splunk, Elasticsearch and Loki, and the analyzer reads them back through its read-only connectors | Python and Docker Desktop |
 
 ## Hardware
 
-| | Minimum | Comfortable |
+| | `sample` and `live` | `docker` |
 | --- | --- | --- |
-| RAM | 16 GB | 32 GB |
-| Free disk | 15 GB | 30 GB |
-| GPU | None, if you use a cloud LLM API | NVIDIA with 8 GB+ VRAM, for a local model |
-| Extras | — | WSL2 and Docker Desktop, only for the optional Loki and Langfuse containers |
+| RAM | 8 GB | 16 GB (Splunk and Elasticsearch use about 4 GB together) |
+| Free disk | 2 GB | 10 GB (container images) |
+| GPU | Not needed | Not needed |
 
-## What changes on a laptop
+A local LLM is optional. With [Ollama](https://ollama.com/download/windows) an 8B model needs about 8 GB more RAM, and a GPU makes it fast enough for a live demo.
 
-| Design component | On a Windows laptop | Notes |
-| --- | --- | --- |
-| LLM serving (vLLM on OpenShift AI) | [Ollama for Windows](https://ollama.com/download/windows) with an 8B model such as `llama3.1:8b` or `qwen2.5:7b`, or a cloud API key (Azure OpenAI, Anthropic, OpenAI) behind LiteLLM | vLLM is Linux-only (WSL2 is possible). On CPU alone an 8B model can take a minute or more per guide, so use a GPU, a cloud API, or pre-computed guides for the live demo |
-| LangChain, LangGraph, LiteLLM | Same, via pip | |
-| Embeddings (bge-m3) | `bge-small-en-v1.5` on CPU via sentence-transformers; move to bge-m3 later | bge-m3 is about 2.3 GB and slower on CPU |
-| Reranker | `bge-reranker-base` on CPU, or leave it out of the first cut | |
-| Vector store (Qdrant or pgvector) | Qdrant local mode: `QdrantClient(path="./qdrant_data")` | No server to install |
-| BM25 | `rank-bm25` | |
-| Log parsing (Drain3, Grok) | Same, via pip | Pure Python |
-| Masking (Presidio) | Same, plus the spaCy model `en_core_web_lg` (about 600 MB) or `en_core_web_sm` | |
-| Streaming (Redis Streams, Kafka) | A Python generator that replays the synthetic logs with timestamps | Redis has no official native Windows build; use Docker or WSL2 only if you need it |
-| Log sources (Splunk, Elastic, Loki) | File upload plus the synthetic stream for the core demo. Optionally Loki, Grafana and Grafana MCP in Docker Desktop | Splunk Enterprise has a Windows trial but is heavy on a laptop |
-| Custom MCP servers (FastMCP) | Same, run as local processes | |
-| Identity (Keycloak) | `streamlit-authenticator` with bcrypt passwords | As the design already plans for the MVP |
-| LLM observability (Langfuse) | Leave out, or run it in Docker Desktop | |
-| Platform (OpenShift AI) | Not needed for the demo | |
-
-## Run the UI mockup (10 minutes)
-
-The [UI mockup](../ui_mockup/) is a clickable Streamlit app with sample data. Use it to rehearse the demo flow before the pipeline exists.
+## Install the prerequisites
 
 In PowerShell:
 
@@ -44,6 +30,16 @@ winget install Python.Python.3.12
 winget install Git.Git
 ```
 
+Only for the `docker` mode:
+
+```powershell
+winget install Docker.DockerDesktop
+```
+
+Start Docker Desktop once after installing it and let it finish setting up WSL2.
+
+## Start a demo
+
 Open a new PowerShell window so the new commands are on the path, then:
 
 ```powershell
@@ -51,49 +47,97 @@ git clone https://github.com/cskaruppu/usecasewifriday.git
 ```
 
 ```powershell
-cd usecasewifriday
+cd usecasewifriday\error-log-analyzer\analyzer
 ```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\deploy\local\start-demo.ps1 -Mode sample
+```
+
+Change `-Mode sample` to `-Mode live` or `-Mode docker` for the other modes. The first run creates `.venv` and installs the packages, which takes a few minutes. Later runs start in seconds; add `-SkipInstall` to skip the package check.
+
+The browser opens at <http://localhost:8501>. Sign in as `engineer` with password `engineer-demo`. The other demo users are `viewer`, `sre`, `km` (knowledge manager) and `admin`, each with the password `<name>-demo`. Press Ctrl+C in the PowerShell window to stop everything.
+
+Without the script, the same steps are:
 
 ```powershell
 py -3.12 -m venv .venv
 ```
 
 ```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-If PowerShell refuses to run the activation script, allow local scripts for your user once, then activate again:
-
-```powershell
-Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 ```powershell
-pip install -r error-log-analyzer\ui_mockup\requirements.txt
+.\.venv\Scripts\python.exe -m error_log_analyzer sample
+```
+
+Use `demo` instead of `sample` for the live mode, or `demo --docker` once the containers are running.
+
+### The `docker` mode
+
+The script starts Elasticsearch, Splunk and Loki with `deploy\local\docker-compose.yml` and waits until they answer. Splunk takes one to two minutes the first time. The demo passwords are in `deploy\local\.env.example`; copy it to `deploy\local\.env` to change them. All ports are bound to 127.0.0.1, so nothing is reachable from the network.
+
+| Platform | Address | Sign-in |
+| --- | --- | --- |
+| Splunk Web | <http://localhost:8000> | `admin` / `SPLUNK_PASSWORD` |
+| Elasticsearch | <http://localhost:9200> | `elastic` / `ELASTIC_PASSWORD` |
+| Kibana (optional) | <http://localhost:5601> | `elastic` / `ELASTIC_PASSWORD` |
+| Loki | <http://localhost:3100> | none |
+
+Kibana is not started by default. Start it with:
+
+```powershell
+docker compose -f deploy\local\docker-compose.yml --profile kibana up -d
+```
+
+The analyzer's API listens on port 8100, the UI on 8501 and the demo generator's control port on 8765.
+
+## Add an LLM (optional)
+
+Without an LLM, the analyzer runs in evidence mode: every guide is built from the cited log lines, runbooks and past incidents, offline and repeatable. An LLM improves the reasoning and wording. Set these variables in the PowerShell window before you start a demo.
+
+For a local model with Ollama:
+
+```powershell
+ollama pull llama3.1:8b
 ```
 
 ```powershell
-streamlit run error-log-analyzer\ui_mockup\app.py
+$env:LLM_PROVIDER = "ollama"; $env:LLM_MODEL = "ollama/llama3.1:8b"; $env:LLM_API_BASE = "http://localhost:11434"
 ```
 
-The app opens at http://localhost:8501.
+For Azure OpenAI:
 
-## Packages for the full MVP
-
-When the build starts, the MVP adds these to the mockup's requirements (pin versions at that point):
-
-```text
-langgraph  langchain  litellm  pydantic
-drain3  presidio-analyzer  presidio-anonymizer  spacy
-qdrant-client  rank-bm25  sentence-transformers
-fastmcp  streamlit-authenticator
+```powershell
+$env:LLM_PROVIDER = "azure"; $env:LLM_MODEL = "azure/<deployment>"; $env:LLM_API_BASE = "https://<resource>.openai.azure.com"; $env:LLM_API_KEY = "<key>"
 ```
 
-Use Python 3.11 or 3.12; they have the widest wheel coverage for spaCy and PyTorch on Windows.
+Any model that LiteLLM supports works the same way. Log text is masked before it reaches the model, whichever you choose.
+
+## Connect your own Splunk, Elastic, Loki or ServiceNow
+
+Copy `config\examples\connectors.example.yaml` to `config\live.yaml`, keep the sources you need and set their addresses. Put credentials in environment variables, which the file refers to as `${NAME}`; never write them into the file. Use read-only accounts. Then check every connection:
+
+```powershell
+.\.venv\Scripts\python.exe -m error_log_analyzer check --config config\live.yaml
+```
+
+The [analyzer README](../analyzer/README.md) lists every connector type, including any JSON HTTP API and any MCP server.
 
 ## Demo-day checklist
 
-- **Pre-compute the guides** for the demo scenarios. The design's guide cache serves known templates without an LLM call, so this is how the real system behaves, not a shortcut.
-- **Download models beforehand**: run `ollama pull` for the chat model, and load the embedding model once so it is cached. Venue Wi-Fi is not a dependency you want.
-- **Keep a cloud API key as a fallback** if the local model is slow. The demo uses synthetic data only, so no client data leaves the laptop either way.
-- **Close other heavy apps.** A local 8B model, the embedding model and a browser together use most of 16 GB.
+- **Run the demo once at the venue's network or with Wi-Fi off.** The `sample` and `live` modes need no network after installation.
+- **Start the `docker` mode 5 minutes early** so Splunk is ready, or keep the containers running from the rehearsal.
+- **Pull the Ollama model beforehand** if you use one, and keep evidence mode as the fallback: unset `LLM_PROVIDER` and restart.
+- **Each start begins clean.** Demo state is cleared at every start; to keep it, start with `python -m error_log_analyzer demo --keep`.
+
+## Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| "running scripts is disabled on this system" | Start the script with `powershell -ExecutionPolicy Bypass -File …` as above |
+| `pip install` fails behind a corporate proxy | `$env:HTTPS_PROXY = "http://proxy:port"`, then run the script again |
+| A port is already in use (8100, 8501 or 8765) | Close the other program, or stop an earlier demo that is still running |
+| Splunk never becomes ready | `docker compose -f deploy\local\docker-compose.yml logs splunk`; give Docker Desktop at least 6 GB of memory in its settings |
+| Elasticsearch exits at start | Give Docker Desktop more memory; Elasticsearch is set to a 1 GB heap |

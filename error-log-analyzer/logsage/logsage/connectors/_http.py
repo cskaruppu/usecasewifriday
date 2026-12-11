@@ -25,6 +25,9 @@ import httpx
 from logsage.connectors._common import collect_secrets, display_url, scrub
 from logsage.connectors.base import ConnectorError
 
+PRODUCT_NAME = "TCS AI-Driven Application Error Log Analyzer"
+USER_AGENT = "tcs-error-log-analyzer/0.1"
+
 # ---------------------------------------------------------------------------
 # Keep secrets out of httpx's own INFO logs ("HTTP Request: GET https://...?api_key=...").
 # ---------------------------------------------------------------------------
@@ -157,7 +160,8 @@ def _error_detail(resp: httpx.Response) -> str:
             rc = err.get("root_cause")
             if isinstance(rc, list) and rc and isinstance(rc[0], dict):
                 detail = str(rc[0].get("reason") or rc[0].get("type") or "")
-            detail = detail or str(err.get("reason") or err.get("message") or err.get("detail") or err.get("type") or "")
+            detail = detail or str(err.get("reason") or err.get("message") or err.get("detail")
+                                   or err.get("type") or "")
         elif isinstance(err, str):
             detail = err
         elif body.get("message"):
@@ -185,15 +189,16 @@ class HttpSession:
         self.read_only_posts = tuple(re.compile(p) for p in read_only_posts)
         self.secrets = set(secrets or set()) | collect_secrets(config) | collect_secrets({"h": headers or {}})
         for value in (headers or {}).values():
-            if str(value).lower().startswith(("bearer ", "apikey ", "basic ", "token ")):
-                self.secrets.add(str(value).split(None, 1)[1])
+            parts = str(value).split(None, 1)
+            if len(parts) == 2 and parts[0].lower() in ("bearer", "apikey", "basic", "token", "api-token"):
+                self.secrets.add(parts[1])
         register_secrets(self.secrets)
         self.timeout = timeout_from_config(config)
         if client is not None:
             self.client = client
         else:
             kwargs: dict[str, Any] = dict(
-                base_url=self.base_url, headers={"Accept": "application/json", "User-Agent": "logsage-connector",
+                base_url=self.base_url, headers={"Accept": "application/json", "User-Agent": USER_AGENT,
                                                  **(headers or {})},
                 auth=auth, timeout=self.timeout, verify=tls_verify(config),
                 trust_env=bool(config.get("trust_env", True)), follow_redirects=False,

@@ -59,8 +59,9 @@ def auth_block(config: dict[str, Any]) -> tuple[dict[str, str], httpx.Auth | Non
     if not isinstance(auth_cfg, dict):
         raise ConnectorError("auth must be a mapping such as {type: bearer, token: ${TOKEN}}")
     kind = str(auth_cfg.get("type", "bearer")).lower()
+    token = str(auth_cfg.get("token") or "")
     if kind == "bearer":
-        return {"Authorization": f"Bearer {auth_cfg.get('token', '')}"}, None
+        return ({"Authorization": f"Bearer {token}"} if token else {}), None
     if kind == "basic":
         return {}, httpx.BasicAuth(str(auth_cfg.get("username", "")), str(auth_cfg.get("password", "")))
     if kind == "header":
@@ -68,7 +69,8 @@ def auth_block(config: dict[str, Any]) -> tuple[dict[str, str], httpx.Auth | Non
         if not name:
             raise ConnectorError("auth type 'header' needs header_name")
         prefix = auth_cfg.get("prefix")
-        token = str(auth_cfg.get("token", ""))
+        if not token:
+            return {}, None
         return {str(name): f"{prefix} {token}" if prefix else token}, None
     raise ConnectorError(f"unknown auth type {kind!r} (use bearer, basic or header)")
 

@@ -41,7 +41,8 @@ if ($Mode -eq "docker") {
     try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:9200 -TimeoutSec 2 -ErrorAction Stop | Out-Null; $ready.es = $true }
     catch { if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401) { $ready.es = $true } }
     try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:3100/ready -TimeoutSec 2 -ErrorAction Stop | Out-Null; $ready.loki = $true } catch {}
-    try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8088/services/collector/health -TimeoutSec 2 -ErrorAction Stop | Out-Null; $ready.splunk = $true } catch {}
+    # HEC uses HTTPS with Splunk's self-signed certificate; curl.exe ships with Windows 10 and 11
+    try { $code = & curl.exe -sk -o NUL -w "%{http_code}" --max-time 2 https://127.0.0.1:8088/services/collector/health; if ($code -eq "200") { $ready.splunk = $true } } catch {}
     Start-Sleep -Seconds 3
   }
   if ($ready.Values -contains $false) { Write-Warning "Not all platforms are ready: $($ready | Out-String). Continuing anyway." }

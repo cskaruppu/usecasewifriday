@@ -97,3 +97,29 @@ def test_httpx_request_logs_are_scrubbed(caplog):
         respx.get(url__regex=r"https://h\.example\.com/.*").mock(return_value=httpx.Response(200, json={}))
         session.get("/search", params={"api_key": SECRET})
     assert "h.example.com/search" in caplog.text and SECRET not in caplog.text
+
+
+def test_example_config_builds_every_connector_type():
+    import yaml
+
+    from logsage.config import PROJECT_ROOT, expand_env
+    from logsage.connectors.registry import build_sources
+    from logsage.knowledge.registry import build_provider
+
+    raw = yaml.safe_load((PROJECT_ROOT / "config" / "examples" / "connectors.example.yaml").read_text("utf-8"))
+    cfg = expand_env(raw)
+    sources = build_sources(cfg["sources"], include_disabled=True)
+    assert {s.type for s in sources} == {"file", "splunk", "elasticsearch", "opensearch", "loki", "servicenow",
+                                         "http", "mcp"}
+    for src in sources:
+        text = src.render_query(src.clamp(make_query(services=["svc"], levels=["ERROR"], text="boom", max_rows=10)))
+        assert text
+    providers = [build_provider(e) for e in cfg["knowledge"]]
+    assert providers[0].serves == {"kb", "incidents", "cmdb", "changes"}
+    dd = next(s for s in sources if s.name == "datadog")
+    _params, body = dd.build_request(dd.clamp(make_query(services=["a"], levels=["FATAL"], max_rows=5000)))
+    assert body["page"]["limit"] == 1000
+    assert body["filter"]["query"] == "env:prod service:(a) status:(critical OR emergency OR alert)"
+    dt = next(s for s in sources if s.name == "dynatrace")
+    params, _ = dt.build_request(dt.clamp(make_query(levels=["WARN", "ERROR"], text="timeout")))
+    assert params["query"] == '(status="WARN" OR status="ERROR") content="timeout"'

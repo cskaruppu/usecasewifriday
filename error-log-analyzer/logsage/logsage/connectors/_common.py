@@ -58,7 +58,7 @@ def in_window(ev: LogEvent, query: LogQuery) -> bool:
 # Levels
 # ---------------------------------------------------------------------------
 
-#: words that products commonly use for each LogSage level
+#: words that products commonly use for each canonical level
 LEVEL_ALIASES: dict[str, list[str]] = {
     "TRACE": ["trace"],
     "DEBUG": ["debug"],
@@ -70,7 +70,7 @@ LEVEL_ALIASES: dict[str, list[str]] = {
 
 
 def normalize_levels(levels: Iterable[str]) -> list[str]:
-    """Canonical LogSage level names, in severity order, without duplicates."""
+    """Canonical level names (TRACE..FATAL), in severity order, without duplicates."""
     wanted = {normalize_level(lvl) for lvl in levels if str(lvl).strip()}
     return [lvl for lvl in LEVELS if lvl in wanted]
 
@@ -185,7 +185,7 @@ def build_query_string(query: LogQuery, parts: dict[str, Any] | None, default: s
     """Assemble the ``{query}`` placeholder for products without a dedicated connector.
 
     ``parts`` maps services / levels / text / trace_ids to a template using ``{values}`` (items joined
-    with ``or``, default " OR ") or ``{value}`` (the text); ``level_values`` maps LogSage levels to the
+    with ``or``, default " OR ") or ``{value}`` (the text); ``level_values`` maps canonical levels to the
     product's words; ``join`` joins the parts. A native query always wins.
     """
     if query.native:

@@ -1,0 +1,162 @@
+template,category,service
+Deadlock found when trying to get lock; try restarting transaction (table=payment_ledger),Database,payments-api
+"SQL Error: <NUM>, SQLState: <NUM>",Database,payments-api
+Retrying transaction for payment <ID> after deadlock (attempt <NUM> of <NUM>),Database,payments-api
+Slow query on orders took <NUM>ms (threshold=<NUM>ms),Database,order-service
+ORA-00060: deadlock detected while waiting for resource,Database,
+ORA-01555: snapshot too old: rollback segment number <NUM> with name <*> too small,Database,
+ORA-12541: TNS:no listener,Database,
+ORA-00001: unique constraint (<*>) violated,Database,
+ERROR: duplicate key value violates unique constraint <*>,Database,
+ERROR: relation <*> does not exist at character <NUM>,Database,
+"FATAL: sorry, too many clients already",Database,
+FATAL: remaining connection slots are reserved for non-replication superuser connections,Database,
+ERROR: canceling statement due to statement timeout,Database,
+ERROR: could not serialize access due to concurrent update,Database,
+Lock wait timeout exceeded; try restarting transaction,Database,
+Data truncation: Data too long for column <*> at row <NUM>,Database,
+Communications link failure The last packet sent successfully to the server was <NUM> milliseconds ago,Database,
+Too many connections,Database,
+Query execution time exceeded <NUM>ms for statement <*>,Database,
+psycopg2.errors.UndefinedColumn: column <*> does not exist,Database,
+Table <*> is marked as crashed and should be repaired,Database,
+Read timed out calling fraud-check at <IP>:<NUM> after <NUM>ms,Network / timeout,payments-api
+Read timed out calling fraud-check at <IP>:<NUM> after <NUM>ms (fallback=rules-only),Network / timeout,payments-api
+Inventory check failed: [Errno <NUM>] Temporary failure in name resolution (host=inventory-service),Network / timeout,order-service
+"DNS lookup for inventory-service took <NUM>ms (resolver=<IP>, result=SERVFAIL)",Network / timeout,order-service
+socket.gaierror: [Errno <NUM>] Temporary failure in name resolution,Network / timeout,order-service
+upstream order-service connection reset (ECONNRESET),Network / timeout,auth-gateway
+connect ECONNREFUSED <IP>:<NUM>,Network / timeout,
+java.net.ConnectException: Connection refused (Connection refused),Network / timeout,
+java.net.SocketTimeoutException: connect timed out,Network / timeout,
+"requests.exceptions.ConnectTimeout: HTTPConnectionPool(host=<*>, port=<NUM>): Max retries exceeded",Network / timeout,
+"requests.exceptions.ReadTimeout: HTTPSConnectionPool(host=<*>, port=<NUM>): Read timed out. (read timeout=<NUM>)",Network / timeout,
+upstream request timeout after <NUM>ms,Network / timeout,
+context deadline exceeded while calling <*>,Network / timeout,
+Error: socket hang up,Network / timeout,
+Error: getaddrinfo ENOTFOUND <*>,Network / timeout,
+Error: connect EHOSTUNREACH <IP>:<NUM>,Network / timeout,
+Connection reset by peer while reading response header from upstream,Network / timeout,
+Broken pipe while writing to <IP>:<NUM>,Network / timeout,
+I/O error on POST request for <*>: Read timed out,Network / timeout,
+Timeout waiting for connection from pool after <NUM>ms,Network / timeout,
+JWT expired for user <EMAIL>,Authentication / authorization,auth-gateway
+JWT signature verification failed: kid <*> not found in JWKS,Authentication / authorization,auth-gateway
+login failed: invalid credentials,Authentication / authorization,auth-gateway
+"Too many failed logins from <IP>, blocking for <NUM>s",Authentication / authorization,auth-gateway
+Refresh token reuse detected for user <EMAIL>,Authentication / authorization,
+Access denied for user <EMAIL> to resource <*>: missing scope <*>,Authentication / authorization,
+401 Unauthorized: invalid_client,Authentication / authorization,
+Client authentication failed for client_id <*>,Authentication / authorization,
+403 Forbidden: user <EMAIL> lacks role <*>,Authentication / authorization,
+Invalid API key provided for tenant <*>,Authentication / authorization,
+Token audience <*> does not match expected audience <*>,Authentication / authorization,
+SAML assertion expired at <*>,Authentication / authorization,
+org.springframework.security.access.AccessDeniedException: Access is denied,Authentication / authorization,
+MFA challenge failed for user <EMAIL> (attempt <NUM>),Authentication / authorization,
+Refresh token revoked for session <HEX>,Authentication / authorization,
+Basic authentication failed for user <*>,Authentication / authorization,
+jwt malformed,Authentication / authorization,
+Account <EMAIL> locked after <NUM> failed attempts,Authentication / authorization,
+invalid_grant: authorization code expired,Authentication / authorization,
+Permission denied for user <*> on schema <*>,Authentication / authorization,
+Unhandled KeyError in <*> <*>: 'PAYMENTS_BASE_URL',Configuration,order-service
+Warm-up of payments client failed: KeyError 'PAYMENTS_BASE_URL',Configuration,order-service
+KeyError: 'PAYMENTS_BASE_URL',Configuration,order-service
+"Optional config key <*> not set, using default <NUM>",Configuration,order-service
+unable to verify upstream identity-provider: certificate has expired (CERT_HAS_EXPIRED),Configuration,auth-gateway
+identity-provider health check failed,Configuration,auth-gateway
+Could not resolve placeholder <*> in value <*>,Configuration,
+Missing required environment variable <*>,Configuration,
+Failed to bind properties under <*> to <*>,Configuration,
+Invalid value <*> for setting <*>: expected integer,Configuration,
+javax.net.ssl.SSLHandshakeException: PKIX path building failed: unable to find valid certification path,Configuration,
+ssl.SSLCertVerificationError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed,Configuration,
+"Error: EACCES: permission denied, open <*>",Configuration,
+PermissionError: [Errno <NUM>] Permission denied: <*>,Configuration,
+No such property: <*> for class <*>,Configuration,
+"Feature flag <*> not found, using default <*>",Configuration,
+origin not allowed by CORS policy: <*>,Configuration,
+Unknown profile <*>; falling back to default,Configuration,
+"Config server unreachable, using local configuration for <*>",Configuration,
+Duplicate key <*> in configuration file <*>,Configuration,
+Card tokenization service returned <NUM> Too Many Requests (retries exhausted),Dependency / third-party API,payments-api
+"Card tokenization service returned <NUM> Too Many Requests, retrying in <NUM>ms (attempt <NUM> of <NUM>)",Dependency / third-party API,payments-api
+"Tokenization quota: limit=<NUM>/s, remaining=<NUM>, reset_in=<NUM>s",Dependency / third-party API,payments-api
+Payment call failed: <NUM> Service Unavailable,Dependency / third-party API,order-service
+Payment call failed: <NUM> Bad Gateway,Dependency / third-party API,order-service
+Payment call failed: <NUM> Gateway Timeout,Dependency / third-party API,order-service
+Refund lookup failed: <NUM> Internal Server Error,Dependency / third-party API,order-service
+upstream order-service returned <NUM>,Dependency / third-party API,auth-gateway
+"Failed to send order confirmation email for order <ID>: SMTP <NUM> <*> Temporary local problem, will retry in <NUM>s",Dependency / third-party API,order-service
+HTTP 502 Bad Gateway from <*> after <NUM> retries,Dependency / third-party API,
+Payment provider API error: rate_limit (429) on <*>,Dependency / third-party API,
+"HTTP <NUM> from partner webhook <*>: Gone, giving up",Dependency / third-party API,
+Geocoding provider returned 503 Service Unavailable,Dependency / third-party API,
+S3 upload failed: SlowDown: Please reduce your request rate,Dependency / third-party API,
+SMS gateway responded with status <NUM>: quota exceeded,Dependency / third-party API,
+feign.FeignException$ServiceUnavailable: [503 Service Unavailable] during [GET] to <*>,Dependency / third-party API,
+Exchange-rate feed stale: last update <NUM> minutes ago,Dependency / third-party API,
+Shipping carrier API returned malformed response for <ID>,Dependency / third-party API,
+Circuit breaker <*> is OPEN; short-circuiting call,Dependency / third-party API,
+Vendor API returned 500 Internal Server Error for <*>,Dependency / third-party API,
+"HikariPool-1 - Connection is not available, request timed out after <NUM>ms",Resource,payments-api
+"HikariPool-1 - Pool stats (total=<NUM>, active=<NUM>, idle=<NUM>, waiting=<NUM>)",Resource,payments-api
+GC pause of <NUM>ms exceeded threshold of <NUM>ms (collector=G1 Young Generation),Resource,payments-api
+"Worker <NUM> exceeded memory limit (rss=<NUM>MB, limit=<NUM>MB), restarting",Resource,order-service
+Unhandled MemoryError in <*> <*>,Resource,order-service
+"ENOSPC: no space left on device, write <*>",Resource,auth-gateway
+log volume usage,Resource,auth-gateway
+java.lang.OutOfMemoryError: Java heap space,Resource,
+java.lang.OutOfMemoryError: GC overhead limit exceeded,Resource,
+java.util.concurrent.RejectedExecutionException: Task <*> rejected from <*>,Resource,
+"Thread pool is EXHAUSTED! Thread Name: <*>, Pool Size: <NUM>",Resource,
+Container <*> was OOMKilled (exit code 137),Resource,
+Too many open files,Resource,
+OSError: [Errno 28] No space left on device,Resource,
+FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory,Resource,
+Event loop lag of <NUM>ms exceeds <NUM>ms,Resource,
+CPU throttling at <NUM>% for container <*>,Resource,
+Disk usage on <*> at <NUM>% exceeds threshold <NUM>%,Resource,
+Unable to create new native thread,Resource,
+Redis OOM command not allowed when used memory > 'maxmemory',Resource,
+NullPointerException at RefundMapper.toDto(RefundMapper.java:<NUM>),Code defect,payments-api
+java.lang.NullPointerException: Cannot invoke <*> because <*> is null,Code defect,
+java.lang.ClassCastException: class <*> cannot be cast to class <*>,Code defect,
+java.lang.IllegalStateException: Duplicate key <*>,Code defect,
+java.lang.IndexOutOfBoundsException: Index <NUM> out of bounds for length <NUM>,Code defect,
+java.lang.ArithmeticException: Non-terminating decimal expansion; no exact representable decimal result.,Code defect,
+java.util.ConcurrentModificationException at <*>,Code defect,
+TypeError: unsupported operand type(s) for +: 'NoneType' and 'Decimal',Code defect,
+AttributeError: 'NoneType' object has no attribute <*>,Code defect,
+IndexError: list index out of range,Code defect,
+TypeError: Cannot read properties of undefined (reading <*>),Code defect,
+TypeError: <*> is not a function,Code defect,
+ReferenceError: <*> is not defined,Code defect,
+UnboundLocalError: local variable <*> referenced before assignment,Code defect,
+RecursionError: maximum recursion depth exceeded,Code defect,
+AssertionError: expected order total to be positive,Code defect,
+Unhandled ZeroDivisionError in <*> <*>,Code defect,
+UnhandledPromiseRejection: <*>,Code defect,
+StackOverflowError at <*>,Code defect,
+panic: runtime error: invalid memory address or nil pointer dereference,Code defect,
+Validation failed: field 'iban' does not match pattern for country <*> (partner=<*>),Data / validation,payments-api
+IBAN validation failed for country <*>: checksum mismatch,Data / validation,payments-api
+Payment rejected by payments-api: <NUM> Unprocessable Entity,Data / validation,order-service
+Validation failed: field 'amount' must be a positive decimal,Data / validation,
+Idempotency-Key reused with a different payload,Data / validation,
+schema validation failed: <*> is a required property,Data / validation,
+jsonschema.exceptions.ValidationError: <*> is not of type 'integer',Data / validation,
+json.decoder.JSONDecodeError: Expecting value: line <NUM> column <NUM>,Data / validation,
+pydantic ValidationError: <NUM> validation errors for <*>,Data / validation,
+java.lang.NumberFormatException: For input string: <*>,Data / validation,
+com.fasterxml.jackson.databind.exc.InvalidFormatException: Cannot deserialize value of type <*>,Data / validation,
+Invalid currency code <*>,Data / validation,
+Invalid date format <*>; expected yyyy-MM-dd,Data / validation,
+Malformed CSV row <NUM> in upload <*>: expected <NUM> columns,Data / validation,
+Postal code <*> is not valid for country <*>,Data / validation,
+Email address <EMAIL> failed format validation,Data / validation,
+MethodArgumentNotValidException: Validation failed for argument <*>,Data / validation,
+Unknown enum value <*> for field <*>,Data / validation,
+Request body exceeds maximum size of <NUM> bytes,Data / validation,
+XML parse error: unexpected element <*> at line <NUM>,Data / validation,

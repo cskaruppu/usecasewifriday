@@ -4,4 +4,4 @@ Solution designs and builds for industry AI use cases on an LLM, RAG, LangChain,
 
 | Use case | Folder | Status |
 | --- | --- | --- |
-| AI-driven application error log analyzer and resolution guide (LogSage) | [error-log-analyzer](error-log-analyzer/) | Solution design, UI mockup |
+| TCS AI-Driven Application Error Log Analyzer: error triage, root cause and resolution guides over Splunk, ELK, Loki and ServiceNow | [error-log-analyzer](error-log-analyzer/) | Solution design, working platform with Windows demo |

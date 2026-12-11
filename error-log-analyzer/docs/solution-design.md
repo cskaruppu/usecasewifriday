@@ -1,10 +1,10 @@
-# AI-driven error log analyzer – solution design
+# TCS AI-Driven Application Error Log Analyzer – solution design
 
 Dec 11, 2026 · @Karuppusamy M
 
 ## Executive summary
 
-LogSage (working name) is a read-only AI copilot. It turns raw application error logs into a classified issue, a probable root cause and a cited resolution guide, each with a confidence score. Engineers upload a file or stream from Splunk, ELK or Loki; LogSage triages, explains and recommends, but never runs a fix.
+The TCS AI-Driven Application Error Log Analyzer is a read-only AI copilot. It turns raw application error logs into a classified issue, a probable root cause and a cited resolution guide, each with a confidence score. Engineers upload a file or stream from Splunk, ELK or Loki; the analyzer triages, explains and recommends, but never runs a fix.
 
 Five design choices separate it from a chatbot pointed at logs:
 
@@ -18,7 +18,7 @@ Five design choices separate it from a chatbot pointed at logs:
 
 Every challenge and constraint in the problem statement maps to a named component, so each one can be demonstrated and tested on its own.
 
-| Challenge or constraint | How LogSage handles it | Component |
+| Challenge or constraint | How the analyzer handles it | Component |
 | --- | --- | --- |
 | High volume of heterogeneous error logs | Template mining and de-duplication; one queue ranked by severity, frequency and novelty | Drain3, prioritizer |
 | Varied log formats across applications | Format auto-detection (JSON, logfmt, syslog, plain text), multiline stack-trace joining, one common schema | Parser service |
@@ -36,7 +36,7 @@ Every challenge and constraint in the problem statement maps to a named componen
 
 ## Use cases by persona
 
-Eight use cases give each team a reason to open LogSage daily, not only during outages. Use cases 1 to 3 cover the problem statement and form the MVP; 4 to 8 widen visibility for operations and delivery teams.
+Eight use cases give each team a reason to open the analyzer daily, not only during outages. Use cases 1 to 3 cover the problem statement and form the MVP; 4 to 8 widen visibility for operations and delivery teams.
 
 | # | Persona | Use case | What they get | Phase |
 | --- | --- | --- | --- | --- |
@@ -49,17 +49,17 @@ Eight use cases give each team a reason to open LogSage daily, not only during o
 | 7 | Knowledge manager | KB gap analysis | Clusters with no matching article, and draft articles built from accepted fixes | Production |
 | 8 | Service delivery manager | SLA and quality view | Diagnosis time, recurring issues per client, guide acceptance rate, confidence calibration | Production |
 
-One more channel serves all personas: LogSage exposes its own MCP server, so a Teams bot or an IDE agent can call `classify_log` and `get_resolution_guide` without opening the web app.
+One more channel serves all personas: the analyzer exposes its own MCP server, so a Teams bot or an IDE agent can call `classify_log` and `get_resolution_guide` without opening the web app.
 
 ## Solution architecture
 
-![LogSage solution architecture](images/architecture.png)
+![Error Log Analyzer solution architecture · 7 layers](images/architecture.png)
 
 Read it bottom up: client platforms feed the MCP layer, and the pipeline masks and clusters events before any model call. The LangGraph agent, highlighted, is the one component that both reasons and calls tools, through a per-role allowlist.
 
 ## End-to-end workflow
 
-![LogSage analysis workflow](images/workflow.png)
+![Error Log Analyzer analysis workflow · 11 steps, 2 decisions](images/workflow.png)
 
 Known templates reuse a cached guide, so the LLM runs only for new patterns. Guides scoring below 0.5 escalate with a developer note, and every rating flows back into the cache, reranker and KB.
 
@@ -83,7 +83,7 @@ The given stack (LLM, RAG, LangChain, MCP, Streamlit/NiceGUI) covers reasoning a
 | Evaluation | — | RAGAS, DeepEval and a labelled synthetic set | Proves accuracy and faithfulness before go-live |
 | Platform | — | OpenShift AI on OpenShift | GPU model serving, GitOps deploys, one namespace per client |
 
-Baseline to compare against: [LogAn](https://developers.redhat.com/articles/2026/05/28/logan-large-scale-log-analysis-small-language-models), developed by IBM Research with Red Hat contributions. It mines Drain templates, classifies one representative line per cluster and copies the label to the rest, sorting logs by golden signal and fault category. Running it on the same synthetic set gives the jury a reference point for LogSage's classifier.
+Baseline to compare against: [LogAn](https://developers.redhat.com/articles/2026/05/28/logan-large-scale-log-analysis-small-language-models), developed by IBM Research with Red Hat contributions. It mines Drain templates, classifies one representative line per cluster and copies the label to the rest, sorting logs by golden signal and fault category. Running it on the same synthetic set gives the jury a reference point for the analyzer's classifier.
 
 ## AI pipeline: from raw line to scored guide
 
@@ -155,24 +155,24 @@ The agent's output is validated with Pydantic before it reaches the UI; a guide 
 
 ## MCP tool catalog
 
-All tools are read-only except `submit_feedback`, which writes only to LogSage's own database. The agent sees only the tools its user's role allows.
+All tools are read-only except `submit_feedback`, which writes only to the analyzer's own database. The agent sees only the tools its user's role allows.
 
 | MCP server | Tools used | Purpose | Roles |
 | --- | --- | --- | --- |
 | [Splunk MCP Server](https://help.splunk.com/en/splunk-enterprise/mcp-server-for-splunk-platform/2.1/release-notes) (official) | `splunk_run_query`, `splunk_get_fired_alert_results` | Pull error events with SPL or SPL2; read the events behind a fired alert | Engineer, SRE |
 | [Elastic Agent Builder MCP](https://www.elastic.co/docs/solutions/search/agent-builder/mcp-server) (official) | ES\|QL and index search tools | Pull error events from ELK clusters | Engineer, SRE |
 | [Grafana MCP](https://grafana.com/docs/grafana/next/ai-tools/mcp/guides/query-logs-with-loki/) (official) | LogQL queries, label names and values, log patterns | Pull logs from Loki, for example on OpenShift clusters | Engineer, SRE |
-| logsage-kb (custom FastMCP) | `search_kb`, `get_article`, `list_runbooks` | Retrieve KB and runbook passages | All roles |
-| logsage-incidents (custom) | `find_similar_incidents`, `get_incident` | Resolved past incidents from the ITSM tool, read-only | All roles |
-| logsage-context (custom) | `get_app_metadata`, `get_recent_deployments`, `get_neighbor_logs` | Version, environment, owner and criticality; deploy events; lines within ±5 minutes | Engineer, SRE |
-| logsage-core (custom, exposed to others) | `classify_log`, `get_resolution_guide`, `submit_feedback` | Lets a Teams bot or IDE agent use LogSage | Engineer and above |
+| analyzer-kb (custom FastMCP) | `search_kb`, `get_article`, `list_runbooks` | Retrieve KB and runbook passages | All roles |
+| analyzer-incidents (custom) | `find_similar_incidents`, `get_incident` | Resolved past incidents from the ITSM tool, read-only | All roles |
+| analyzer-context (custom) | `get_app_metadata`, `get_recent_deployments`, `get_neighbor_logs` | Version, environment, owner and criticality; deploy events; lines within ±5 minutes | Engineer, SRE |
+| analyzer-core (custom, exposed to others) | `classify_log`, `get_resolution_guide`, `submit_feedback` | Lets a Teams bot or IDE agent use the analyzer | Engineer and above |
 
 Guardrails on every call:
 
 - Each call is logged with user, tool, arguments and result size.
 - Queries are capped by time window and row count before they reach the source.
 - The client scope comes from the user's token, never from the prompt.
-- On Splunk, the LogSage service account gets the tool-execution capability only; tool administration stays with platform admins ([Splunk MCP Server 2.0](https://www.splunk.com/en_us/blog/artificial-intelligence/splunk-mcp-server-2-0.html)).
+- On Splunk, the analyzer's service account gets the tool-execution capability only; tool administration stays with platform admins ([Splunk MCP Server 2.0](https://www.splunk.com/en_us/blog/artificial-intelligence/splunk-mcp-server-2-0.html)).
 
 ## UI screens (Streamlit or NiceGUI)
 
@@ -188,7 +188,7 @@ Seven pages cover everything the problem statement expects: upload or stream, cl
 
 ## Security, privacy and governance
 
-Logs are client data and can also contain attacker-written text, so LogSage treats them as both sensitive and untrusted.
+Logs are client data and can also contain attacker-written text, so the analyzer treats them as both sensitive and untrusted.
 
 | Role | Can | Cannot |
 | --- | --- | --- |
@@ -248,7 +248,7 @@ MVP build order:
 5. Streamlit pages 1 to 3, feedback capture, and the evaluation run.
 
 ```text
-logsage/
+analyzer/
 ├── app/               # Streamlit pages: triage, upload, guide, chat, insights
 ├── api/               # FastAPI: auth, RBAC, audit, WebSocket stream
 ├── core/

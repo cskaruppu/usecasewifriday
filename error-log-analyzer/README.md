@@ -47,8 +47,8 @@ A clickable Streamlit prototype with synthetic sample data. It runs on a Windows
 ## Documents
 
 - [Full solution design (Markdown)](docs/solution-design.md): capability mapping, tech stack, AI pipeline, confidence scoring, MCP tool catalog, UI screens, security and RBAC, evaluation metrics, demo script and build plan
-- [Solution design (PDF)](docs/LogSage-solution-design.pdf)
-- [Solution design (Word)](docs/LogSage-solution-design.docx)
+- [Solution design (PDF)](docs/TCS-Error-Log-Analyzer-solution-design.pdf)
+- [Solution design (Word)](docs/TCS-Error-Log-Analyzer-solution-design.docx)
 - [Running LogSage locally on Windows](docs/local-windows-setup.md): hardware, laptop substitutes for each component, setup steps and a demo-day checklist
 
 ## Constraints honoured

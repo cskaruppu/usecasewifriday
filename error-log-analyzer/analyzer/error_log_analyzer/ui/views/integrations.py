@@ -283,8 +283,8 @@ with tab_ai:
                 key = st.text_input("API key", type="password", key=f"{wk}_key",
                                     placeholder=("stored · leave empty to keep it" if has else
                                                  f'never shown again · or set {p.get("key_env")}' if p.get("needs_key")
-                                                 else "not needed"),
-                                    disabled=not p.get("needs_key") and not has)
+                                                 else "optional" if prov in ("litellm", "openai") else "not needed"),
+                                    disabled=not p.get("needs_key") and not has and prov not in ("litellm", "openai"))
                 if key:
                     out["api_key"] = key.strip()  # a pasted key often ends with a space
                 out["effort"] = st.selectbox("Effort", EFFORT, index=EFFORT.index(cfg.get("effort")) if cfg.get("effort")

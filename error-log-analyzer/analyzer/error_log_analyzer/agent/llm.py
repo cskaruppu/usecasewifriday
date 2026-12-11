@@ -90,7 +90,8 @@ PROVIDERS: list[dict[str, Any]] = [
      "help": "Any OpenAI-compatible server (vLLM, LM Studio, a gateway): set api_base and model."},
     {"provider": "litellm", "title": "Other (LiteLLM model string)", "models": [], "default_model": "",
      "needs_key": False, "key_env": "", "default_api_base": "",
-     "help": "Any provider/model string LiteLLM understands."},
+     "help": "Any provider/model string LiteLLM understands. For the GenAI Lab gateway use 'OpenAI-compatible "
+             "gateway' instead."},
 ]
 
 _SHORT_PURPOSES = {"classify", "consistency", "ping"}  # tiny answers: least thinking

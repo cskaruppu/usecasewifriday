@@ -104,6 +104,7 @@ cached, and guides can be proposed as KB updates with a two-person review. In th
 
 - [Platform README](analyzer/README.md): quick start, demo script, connectors, [code layout](analyzer/README.md#code-layout), [how a captured log reaches the LLM](analyzer/README.md#how-a-captured-log-reaches-the-llm), roles, MCP set-up, tests and limits
 - [Guardrails, LLM use and model routing (Excel)](docs/RootSight-guardrails-llm-routing.xlsx)
+- [Solution overview (PowerPoint, 5 slides): problem statement, solution, architecture, technology stack, trust and path to production](docs/RootSight-solution-overview.pptx)
 - [Technical stack and architecture (PowerPoint, 2 slides)](docs/RootSight-tech-stack.pptx)
 - [Leadership briefing with demo plan (PowerPoint, 6 slides, talk track in speaker notes)](docs/RootSight-leadership-briefing.pptx)
 - [Running it on Windows](docs/local-windows-setup.md): hardware, the three demo modes, Docker platforms, optional LLM, connecting your own platforms, troubleshooting

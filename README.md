@@ -4,4 +4,4 @@ Solution designs and builds for industry AI use cases on an LLM, RAG, LangChain,
 
 | Use case | Folder | Status |
 | --- | --- | --- |
-| TCS AI-Driven Application Error Log Analyzer: error triage, root cause and resolution guides over Splunk, ELK, Loki and ServiceNow | [error-log-analyzer](error-log-analyzer/) | Solution design, working platform with Windows demo |
+| RootSight, AI Error Log Analyzer and Resolution Guide: error triage, root cause and resolution guides over Splunk, ELK, Loki and ServiceNow | [error-log-analyzer](error-log-analyzer/) | Solution design, working platform with Windows demo |
